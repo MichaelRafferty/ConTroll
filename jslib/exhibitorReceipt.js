@@ -8,10 +8,11 @@ class ExhibitorReceipt {
     #receiptContent = null;
     #regionYearId = null;
     #receiptData = null;
+    #exhibitorId = null;
 
 // init
     constructor() {
-        var id = document.getElementById('exhibitor_receipt');
+        let id = document.getElementById('exhibitor_receipt');
         if (id != null) {
             this.#exhibitorRequest = new bootstrap.Modal(id, {focus: true, backdrop: 'static'});
             this.#exhibitorReveiptBtn = document.getElementById('exhibitor_receipt_btn');
@@ -22,13 +23,15 @@ class ExhibitorReceipt {
 // showReceipt - open the receipt modal and fetch it's contents
 
     showReceipt(regionYearId, exhibitorId = null) {
-        var spaceHtml = '';
+        let spaceHtml = '';
 
         this.#regionYearId = regionYearId;
+        if (exhibitorId !== null)
+            this.#exhibitorId = exhibitorId;
 
         clear_message('receipt_message_div');
         clear_message();
-        var dataobj = {
+        let dataobj = {
             regionYearId: regionYearId,
             'type': config['portalType'],
             'name': config['portalName'],
@@ -36,8 +39,8 @@ class ExhibitorReceipt {
         if (exhibitorId)
             dataobj['exhibitorId'] = exhibitorId;
 
-        var url = 'scripts/exhibitorReceipt.php';
-        var _this = this;
+        let url = 'scripts/exhibitorReceipt.php';
+        let _this = this;
         $.ajax({
             url: url,
             data: dataobj,
@@ -64,14 +67,14 @@ class ExhibitorReceipt {
 
     // drawReceipt - draw the receipt on the screen
     drawReceipt(data) {
-        var html = data['receipt_html'];
+        let html = data['receipt_html'];
         this.#receiptContent.innerHTML = html;
         if (data['emails']) {
-            var btns = '';
-            var id = document.getElementById('receiptEmailBtns');
+            let btns = '';
+            let id = document.getElementById('receiptEmailBtns');
             if (id) {
                 this.#receiptData = data;
-                for (var idx in data['emails']) {
+                for (let idx in data['emails']) {
                     btns += "<button class='btn btn-sm btn-primary ms-1 me-1' onclick='exhibitorReceipt.emailReceipt(" + idx + ");'>Email to " + data['emails'][idx] + "</button>";
                 }
                 id.innerHTML = btns;
@@ -84,12 +87,15 @@ class ExhibitorReceipt {
     // email receipt - requires prior saving of data in a private
     emailReceipt(idx) {
         if (this.#receiptData['emails'] && this.#receiptData['emails'].length > idx) {
-            var email = this.#receiptData['emails'][idx];
-            var tbl = this.#receiptData['receipt_tables'];
-            var txt = this.#receiptData['receipt'];
+            let email = this.#receiptData['emails'][idx];
+            let tbl = this.#receiptData['receipt_tables'];
+            let txt = this.#receiptData['receipt'];
+            let exhId = this.#exhibitorId;
+            let ryId= this.#regionYearId
+            clear_message('receipt_message_div');
             $.ajax({
                 url: 'scripts/vendorReceiptEmail.php',
-                data: { email: email, text: txt, tables: tbl },
+                data: { email: email, text: txt, tables: tbl, exhId: exhId, ryId: ryId },
                 method: 'POST',
                 success: function (data, textstatus, jqxhr) {
                     if (config['debug'] & 1)
@@ -98,6 +104,8 @@ class ExhibitorReceipt {
                         show_message(data['error'], 'error', 'receipt_message_div');
                         return;
                     }
+                    if (data['status'] == 'error')
+                        show_message(data['message'], 'error', 'receipt_message_div');
                     checkRefresh(data);
                     if (data['success'] !== undefined) {
                         show_message(data['success'], 'success', 'receipt_message_div');
