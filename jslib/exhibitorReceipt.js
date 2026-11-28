@@ -88,7 +88,7 @@ class ExhibitorReceipt {
             var tbl = this.#receiptData['receipt_tables'];
             var txt = this.#receiptData['receipt'];
             $.ajax({
-                url: 'scripts/receiptEmail.php',
+                url: 'scripts/vendorReceiptEmail.php',
                 data: { email: email, text: txt, tables: tbl },
                 method: 'POST',
                 success: function (data, textstatus, jqxhr) {
