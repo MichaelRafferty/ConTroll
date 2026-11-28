@@ -120,7 +120,7 @@ if ($glQ === false) {
 }
 $gl = [];
 while ($glR = $glQ->fetch_assoc()) {
-    if (str_contains($glR['notes'], '/')) {
+    if (array_key_exists('notes', $glR) && $glR['notes'] !== null && str_contains($glR['notes'], '/')) {
         if (preg_match('/^[0-9,]+.*$/', $glR['notes']) == 1)
             continue;   // skip over bundles
     }
