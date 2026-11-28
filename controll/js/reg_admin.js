@@ -911,8 +911,8 @@ function changeRegsData(data, rowdata) {
     </div>    
     <div class="row">
         <div class="col-sm-2 text-primary" style="text-align: right;">
-            <button class="btn btn-sm btn-secondary" onclick="changeEdit(` + rowdata.badgeId + ');"' + disableChanges + `>Edit</button>
-            <button class="btn btn-sm btn-secondary me-5" onclick="showRegNotes(` + rowdata.badgeId + `, false);">Add Note</button>
+            <button class="btn btn-sm btn-secondary" onclick="showRegNotes(\` + rowdata.badgeId + \`, false);">Add Note</button>
+            <button class="btn btn-sm btn-secondary me-5" onclick="changeEdit(` + rowdata.badgeId + ');"' + disableChanges + `>Edit</button>    
             <input type="checkbox" id="m-` + rowdata.badgeId + `" value="Y" checked>
         </div>
         <div class="col-sm-1 text-primary" style="text-align: right;">
@@ -964,8 +964,8 @@ function changeRegsData(data, rowdata) {
         html += `
     <div class="row mt-1">
         <div class="col-sm-2" style="text-align: right;">
-            <button class="btn btn-sm btn-secondary" onclick="changeEdit(` + membership.id + ');"' + disableChanges + `>Edit</button>
-            <button class="btn btn-sm btn-secondary me-5" onclick="addNote(` + membership.id + `);">Add Note</button>
+            <button class="btn btn-sm btn-secondary" onclick="addNote(\` + membership.id + \`);">Add Note</button>
+            <button class="btn btn-sm btn-secondary me-5" onclick="changeEdit(` + membership.id + ');"' + disableChanges + `>Edit</button>
             <input type="checkbox" id="m-` + membership.id + `" value="Y">
         </div>
         <div class="col-sm-1" style="text-align: right;">
