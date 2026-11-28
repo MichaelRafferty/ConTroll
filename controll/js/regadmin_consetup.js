@@ -525,7 +525,7 @@ class consetup {
                 },
                 {title: "Label", field: "label", visible: false},
                 {
-                    title: "Price Breaks", field: "priceRanges", width: 250, formatter: "html",
+                    title: "Price Breaks, see<br/>'How to filter' above", field: "priceRanges", width: 250, formatter: "html",
                     headerFilter: "input", headerFilterFunc: priceListHeaderFilter, headerFilterFuncParams: {field: 'priceRanges'},
 
                 },
