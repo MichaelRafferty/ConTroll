@@ -278,13 +278,112 @@ function dateStringHeaderFilter(headerValue, rowValue, rowData, filterParams) {
             return rowValue.includes(value);
     }
 }
+
+// Price break date string supports < <=, >, >=, s for starts with e for ends with and anything else for substring, v for valid date entered
+function pbDateStringHeaderFilter(headerValue,  startDate, endDate, filterParams) {
+    if (startDate == null || startDate == '' || endDate == null || endDate == '')
+        return false;
+
+    let option = headerValue.substring(0,1);
+    let value = headerValue;
+    if (optionDateChars.includes(option)) {
+        let suboption = headerValue.substring(1, 2);
+        if (suboption == '=') {
+            option += suboption;
+            value = value.substring(2);
+        } else {
+            value = value.substring(1);
+        }
+    }
+
+    switch (option) {
+        case '<':
+            return startDate < value;
+        case '<=':
+            return startDate <= value
+        case '>':
+            return startDate > value;
+        case '>=':
+            return startDate >= value;
+        case 's':
+            return startDate.startsWith(value);
+        case 'e':
+            return startDate.endsWith(value);
+        case 'n':
+        case 'a':
+        case 'f':
+        case 'x':
+            if (value == '') {
+                if (!nowToday) {
+                    nowDate = new Date();
+                    nowDateString = nowDate.getFullYear().toString() + '-' + (nowDate.getMonth() + 1).toString().padStart(2, '0') +
+                        '-' + nowDate.getDate().toString().padStart(2, '0') + ' ' + nowDate.getHours().toString().padStart(2, '0') +
+                        ':' + nowDate.getMinutes().toString().padStart(2, '0') + ':' + nowDate.getSeconds().toString().padStart(2, '0');
+                    nowToday = true;
+                }
+            } else if (!nowDateString.startsWith(value)) {
+                // recompute the now date string based on the date given
+                // first make sure the date string is complete, if not pad it out with the current year, month, date, and time
+                if (value.length < 4) {
+                    value = new Date().getFullYear().toString() + "-01-01 00:00:00";
+                } else if (value.length == 4) {
+                    value += "-01-01 00:00:00";
+                } else {
+                    let dateparts = value.split('-');
+                    if (dateparts.length == 1)
+                        value = value.substring(0, 4) + "-01-01 00:00:00";
+                    else if (dateparts.length == 2) {
+                        value += "-01 00:00:00";
+                    } else if (!dateparts[2].includes(' ')) {
+                        value += ' 00:00:00';
+                    } else {
+                        let timeparts = dateparts[2].split(' ');
+                        if (timeparts[1].trim().length == 0)
+                            value += ' 00:00:00';
+                        else {
+                            timeparts = timeparts[1].split(':');
+                            if (timeparts.length == 1)
+                                value += ":00:00";
+                            else if (timeparts.length == 2) {
+                                value += ":00";
+                            }
+                        }
+                    }
+                }
+
+                let tzOffset = new Date(value).getTimezoneOffset();
+                tzOffset = (tzOffset >= 0 ? '-' : '+') + Math.trunc(tzOffset / 60).toString().padStart(2,'0') + ':' + (tzOffset % 60).toString().padStart(2, '0');
+                console.log("Timezone offset is " + tzOffset);
+                let newDate = new Date(value + ' ' + tzOffset);
+                if (newDate) {
+                    nowDate = newDate;
+                    nowToday = false;
+                    nowDateString = newDate.getFullYear().toString() + '-' + (newDate.getMonth() + 1).toString().padStart(2, '0') +
+                        '-' + newDate.getDate().toString().padStart(2, '0') + ' ' + newDate.getHours().toString().padStart(2, '0') +
+                        ':' + newDate.getMinutes().toString().padStart(2, '0') + ':' + newDate.getSeconds().toString().padStart(2, '0');
+                }
+            }
+
+            if (option == 'f')
+                return startDate >= nowDateString;
+
+            if (option == 'x')
+                return endDate <= nowDateString;
+
+            return startDate <= nowDateString && endDate > nowDateString;
+
+        default:
+            return startDate.includes(value);
+    }
+}
+
 // priceListHeaderFilter - loop over all price filter lines and check each date
 function priceListHeaderFilter(headerValue, rowValue, rowData, filterParams) {
     if (rowValue == null) {
         // hide row with missing price header data.
         return true;
     }
-    let priceRanges = rowValue.split("\n");
+    let priceRanges = rowValue.split("\<br/>");
     let option = headerValue.substring(0,1);
     let hv = headerValue.substring(1);
     let intermediate;
@@ -296,8 +395,10 @@ function priceListHeaderFilter(headerValue, rowValue, rowData, filterParams) {
             let [date, mldId] = datepart.split(' / ');
             if (option == 'm')
                 intermediate = numberHeaderFilter(hv, mldId, rowData, filterParams);
-            else
-                intermediate = dateStringHeaderFilter(headerValue, date, rowData, filterParams);
+            else {
+                let [startDate, endDate] = date.split('~');
+                intermediate = pbDateStringHeaderFilter(headerValue, startDate, endDate, filterParams);
+            }
         }
         if (intermediate)
             return true;

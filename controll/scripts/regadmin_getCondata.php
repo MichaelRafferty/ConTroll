@@ -80,7 +80,8 @@ if ($type == 'all' || $type == 'memlist') {
     // first the memlist proper
     $memSQL = <<<EOS
 WITH priceGroups AS (
-    SELECT memId, startdate, CONCAT(price, ': ', startdate, ' / ', id) AS period
+    SELECT memId, startdate, CONCAT(price, ': ', DATE_FORMAT(startdate, '%Y-%m-%d'), '~', DATE_FORMAT(enddate, '%Y-%m-%d'),
+     ' / ', id) AS period
     FROM memListDates
 ), mems AS (  
 SELECT m.id, m.id AS memlistkey,
