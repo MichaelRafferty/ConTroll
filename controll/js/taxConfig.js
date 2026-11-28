@@ -191,10 +191,10 @@ class taxConfig {
                 columns: [
                     {title: 'Item', field: "item", headerSort:false, visible: false, },
                     {title: "Label", field: "label", headerSort:false, minWidth: 410, },
-                    {title: "Taxable (editable)", headerWordWrap: true, field: "taxable", editor: 'list', editorParams: { values: ['-', 'Y', 'N'], },
-                        headerSort:false, hozAlign: "center", width: 100 },
                     {title: "Default Taxable", headerWordWrap: true, field: "defaultValue",
                         headerSort:false,  hozAlign: "center", width: 100, },
+                    {title: "Taxable (editable)", headerWordWrap: true, field: "taxable", editor: 'list', editorParams: { values: ['-', 'Y', 'N'], },
+                        headerSort:false, hozAlign: "center", width: 100 },
                 ],
             });
             this.#taxItemsTable.on("cellEdited", taxItemCellChanged);

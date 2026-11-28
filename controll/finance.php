@@ -651,9 +651,9 @@ EOS;
                     <div class='row mt-2'>
                         <div class='col-sm-2'></div>
                         <div class='col-sm-auto'>
-                            Note: rows with a '-' in this column will act as the same as the default taxable value for that row.<br/>
-                            Rows with a Y or N will override the default taxable value and use the value in the taxable column.<br/>
-                            To change a taxable entry, click on the cell and choose the new value from the dropdown list.
+                            Note: rows with a '-' in the "Taxable (editable)" column will act as the same as the "Default Taxable" value for that row.<br/>
+                            Rows with a Y or N will override the "Default Taxable" value and use the value in the "Taxable" column.<br/>
+                            To change a "Taxable" entry, click on the cell and choose the new value from the dropdown list.
                         </div>
                     </div>
                     <div class='row mt-2'>
