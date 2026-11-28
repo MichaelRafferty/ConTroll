@@ -694,13 +694,13 @@ EOS;
         <li>
             <button class='nav-link' id='mbrConfig-tab' data-bs-toggle='pill' data-bs-target='#mbrConfig-pane' type='button' role='tab'
                     aria-controls='nav-configuration' aria-selected='false' onclick="finance.setFinanceTab('mbrConfig-pane');">
-                Membership GL Configuration
+                Membership GL Assignment
             </button>
         </li>
         <li>
             <button class='nav-link' id='exhConfig-tab' data-bs-toggle='pill' data-bs-target='#exhConfig-pane' type='button' role='tab'
                     aria-controls='nav-configuration' aria-selected='false' onclick="finance.setFinanceTab('exhConfig-pane');">
-                Exhibitors GL Configuration
+                Exhibitors GL Assignment
             </button>
         </li>
         <?php } ?>
@@ -754,8 +754,8 @@ EOS;
                         <li>Sales Tax Configuration - set tax rates for this convention year</li>
     <?php if ($config_vars['useGL'] == 1) { ?>
                         <li>GL Configuration – Set up General Ledger Numbers and Labels for this convention</li>
-                        <li>Membership GL Configuration – Set up General Ledger Numbers for the memberships for this convention</li>
-                        <li>Exhibitors GL Configuration – Set up General Ledger Numbers for the Artists and Dealers for this convention</li>
+                        <li>Membership GL Assignment – Set up General Ledger Numbers for the memberships for this convention</li>
+                        <li>Exhibitors GL Assignment – Set up General Ledger Numbers for the Artists and Dealers for this convention</li>
     <?php } ?>
                         <li>Payment Plan Configuration – Set up payment plans for this convention year</li>
                         <li>Payor Plans – Display/(future)Change payor plans</li>
