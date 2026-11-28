@@ -106,7 +106,7 @@ EOS;
 
 // now get the current list
 $selSQL = <<<EOS
-SELECT id AS memId, mdId, memType, memCategory, memAge, label, startdate, enddate, IFNULL(glNum, '') AS glNum
+SELECT id AS memId, mdId, memType, memCategory, memAge, label, startdate, enddate, IFNULL(glNum, '') AS glNum, IFNULL(notes, '') AS notes
 FROM memListFull
 WHERE ((conid = ? and memCategory != 'yearahead') OR (conid = ? AND memCategory in ('rollover', 'yearahead')))
 OR ((conid = ? and memCategory != 'yearahead') OR (conid = ? AND memCategory in ('rollover', 'yearahead')))
@@ -120,6 +120,10 @@ if ($glQ === false) {
 }
 $gl = [];
 while ($glR = $glQ->fetch_assoc()) {
+    if (str_contains($glR['notes'], '/')) {
+        if (preg_match('/^[0-9,]+.*$/', $glR['notes']) == 1)
+            continue;   // skip over bundles
+    }
     $gl[] = $glR;
 }
 $glQ->free();
