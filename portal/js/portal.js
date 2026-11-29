@@ -1411,7 +1411,7 @@ class Portal {
             couponCode: coupon.getCouponCode(),
             couponSerial: coupon.getCouponSerial(),
             planRecast: this.#planRecast ? 1 : 0,
-            final: this.#planFinal ? 1 : 0,
+            finalPayment: this.#planFinal ? 1 : 0,
             orderId: orderId,
             badges: JSON.stringify(badges),
         };

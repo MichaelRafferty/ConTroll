@@ -1097,6 +1097,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     }
     if (array_key_exists('planPayment', $ccParams)) {
         $planPayment = $ccParams['newplan'];
+        $finalPayment = $ccParams['finalPayment'];
     } else {
         $planPayment = 0;
     }

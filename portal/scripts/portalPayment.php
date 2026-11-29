@@ -68,6 +68,7 @@ $nonce = $_POST['nonce'];
 $amount = $_POST['amount'];
 $planRec = $_POST['planRec'];
 $existingPlan = $_POST['existingPlan'];
+$finalPayment = $_POST['finalPayment'];
 $planPayment = $_POST['planPayment'];
 if ($existingPlan !== null)
     $orderId = $existingPlan['orderId'];
@@ -251,6 +252,7 @@ if ($amount > 0) {
         'total' => $amount,
         'newPlan' => $newplan,
         'planPayment' => $planPayment,
+        'finalPayment' => $finalPayment,
         'price' => null,
         'badges' => null,
         'change' => 0,
