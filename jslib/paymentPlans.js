@@ -739,7 +739,7 @@ class PaymentPlans {
             case 'portal':
                 let existingPlan = make_copy(payorPlans[this.#planPaymentPayorPlanId]);
                 portal.makePlanPayment(existingPlan, this.#planPaymentPayorPlanName, this.#planPaymentAmount,
-                    this.#planPaymentAmount > this.#planPaymentMinPayment);
+                    this.#planPaymentAmount > this.#planPaymentMinPayment, this.#planPaymentAmount >= this.#planPaymentBalanceDue);
                 break;
             default:
                 console.log('make plan payment: invalid from of ' + from);

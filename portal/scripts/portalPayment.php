@@ -69,7 +69,10 @@ $amount = $_POST['amount'];
 $planRec = $_POST['planRec'];
 $existingPlan = $_POST['existingPlan'];
 $planPayment = $_POST['planPayment'];
-$orderId = $_POST['orderId'];
+if ($existingPlan !== null)
+    $orderId = $existingPlan['orderId'];
+else
+    $orderId = $_POST['orderId'];
 $source = 'portal';
 
 if ($newplan) {
@@ -213,17 +216,19 @@ $currencyMultiplier = get_currencyMultiplier($currency);
 
 $order = cc_fetchOrder($source, $orderId, true);
 if ($order != null) {
-    if ($amount != $order['totalAmountDue']) {
-        error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);
-        ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad total sent to Server'));
-        exit();
-    }
+    if ($existingPlan === null) {
+        if ($amount != $order['totalAmountDue']) {
+            error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);
+            ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad total sent to Server'));
+            exit();
+        }
 
-    // test uses no multiplication, stripe uses multiplication, square??, check for both ways
-    if (round($taxAmount * $currencyMultiplier) != $order['taxAmount'] && $taxAmount != $order['taxAmount']) {
-        error_log('bad tax: post=' . $taxAmount . ', order=' . $order['taxAmount']);
-        ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad tax sent to Server'));
-        exit();
+        // test uses no multiplication, stripe uses multiplication, square??, check for both ways
+        if (round($taxAmount * $currencyMultiplier) != $order['taxAmount'] && $taxAmount != $order['taxAmount']) {
+            error_log('bad tax: post=' . $taxAmount . ', order=' . $order['taxAmount']);
+            ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad tax sent to Server'));
+            exit();
+        }
     }
 
     $customerId = $order['customerId'];

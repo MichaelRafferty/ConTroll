@@ -1332,8 +1332,11 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
         $category = 'reg';
     }
 
-    // now if not newplan and autocomplete wasnt set, do a pay order call
-    if ($newPlan == 0 && !$autoComplete) {
+    // now if autocomplete is false, and there is nothing else to pay
+    // we need to do a pay order call
+    //  newPlan = always something else to pay, plan payment ewith final payment true = nothing else to pay
+    //  everything else is nothing left to pay
+    if ($autoComplete == false && $newPlan == 0 && ($planPayment == 0 || $finalPayment)) {
         $payRequest = new PayOrderRequest([
             'idempotencyKey' => guidv4(),
             'orderId' => $ccParams['orderId'],
