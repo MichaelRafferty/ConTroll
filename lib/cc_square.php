@@ -314,7 +314,6 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     //  else (memberships + spaces):
     //      each membership is a line item
     //      each space is a line item
-    //      if a new plan is being set up, get the items from the plan that are paid, and those to defer
 
     if (array_key_exists('planPayment', $results))
         $planPayment = $results['planPayment'];
@@ -551,37 +550,28 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     $item->setAppliedTaxes($taxArray);
                 }
 
-                if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
-                    if ($badge['inPlan']) {
+                if ($couponDiscount &&
+                    (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
+                    $cat = $badge['memCategory'];
+                    if (in_array($cat, array ('standard', 'supplement', 'upgrade', 'add-on', 'virtual'))) {
                         $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
-                            'uid' => 'planDeferment-' . $lineid,
-                            'discountUid' => 'planDeferment',
-                        ])));
-                    }
-
-                    if ($couponDiscount &&
-                        (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
-                        $cat = $badge['memCategory'];
-                        if (in_array($cat, array ('standard', 'supplement', 'upgrade', 'add-on', 'virtual'))) {
-                            $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
-                                'uid' => 'couponDiscount-' . $lineid,
-                                'discountUid' => 'discount',
-                            ])));
-                        }
-                    }
-                    if ($managerDiscount &&
-                        (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
-                        $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
-                            'uid' => 'managerDiscount-' . $lineid,
+                            'uid' => 'couponDiscount-' . $lineid,
                             'discountUid' => 'discount',
                         ])));
                     }
-                    $orderLineitems[] = $item;
-                    $orderValue += $netAmount;
-                    $preTaxAmt += $amount;
-                    $lineid++;
-                    $rowno++;
                 }
+                if ($managerDiscount &&
+                    (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
+                    $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
+                        'uid' => 'managerDiscount-' . $lineid,
+                        'discountUid' => 'discount',
+                    ])));
+                }
+                $orderLineitems[] = $item;
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
+                $lineid++;
+                $rowno++;
             }
         }
 
@@ -687,26 +677,6 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $preTaxAmt += $itemPrice;
                 $lineid++;
             }
-        }
-
-        // if a plan, set a discount called deferred payment for plan to the amount not in this payment
-        if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
-            // deferment is total of the items - total of the payment
-            $deferment = $orderValue - $results['total'];
-            $notesData = cc_newPlanNotes($planName, 'TBA', $nonPlanAmt, $downPmt, $balanceDue, $loginPerid, $loginNewPerid, $results['transid']);
-            // this is the down payment on a payment plan
-            $item = new OrderLineItemDiscount ([
-                'uid' => 'planDeferment',
-                'name' => mb_substr("Payment Deferral Amount: " . $notesData['note'], 0, 128),
-                'metadata' => $notesData['metadata'],
-                'type' => OrderLineItemDiscountType::FixedAmount->value,
-                'amountMoney' => new Money([
-                    'amount' => round($deferment * $currencyMultiplier),
-                    'currency' => $currency,
-                ]),
-                'scope' => OrderLineItemDiscountScope::LineItem->value,
-            ]);
-            $orderDiscounts[] = $item;
         }
     }
 
@@ -1009,9 +979,9 @@ function cc_fetchOrder($source, $orderId, $useLogWrite = false) : array {
                 Environments::Production->value : Environments::Sandbox->value,
     ]);
 
-    // pass update to cancel state to square
+    // order get (fetch)
     try {
-        if ($squareDebug & 12) sqcc_logObject('cc_square/Orders API order create-', $body, $useLogWrite);
+        if ($squareDebug & 12) sqcc_logObject('cc_square/Orders API order get-body', $body, $useLogWrite);
         $apiResponse = $client->orders->get($body);
         $order = $apiResponse->getOrder();
         $phpOrder = json_decode(json_encode($order), true);
@@ -1090,13 +1060,13 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     $buyerSuppliedMoney = $ccParams['total'] + $change;
     $paymentType = 'credit';
     $paymentIds = [];
-    if (array_key_exists('newplan', $ccParams)) {
+    if (array_key_exists('newPlan', $ccParams)) {
         $newPlan = $ccParams['newPlan'];
     } else {
         $newPlan = 0;
     }
     if (array_key_exists('planPayment', $ccParams)) {
-        $planPayment = $ccParams['newplan'];
+        $planPayment = $ccParams['planPayment'];
         $finalPayment = $ccParams['finalPayment'];
     } else {
         $planPayment = 0;
@@ -1163,7 +1133,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                         logWrite('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
                     }
                     web_error_log('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
-                    $msg = $code;
+                    $msg = $code . ':' . $detail;
                     if ($useLogWrite) {
                         logWrite('Square cash adjustment payment error for ' . $ccParams['transid'] . " of $msg");
                     }
@@ -1307,7 +1277,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     }
     $id = $payment->getId();
     $status = $payment->getStatus();
-    if ($sourceId == 'CARD') {
+    if ($sourceId == 'CARD' || substr($sourceId, 0, 5) == 'cnon:') {
         $approved_amt = round(($payment->getApprovedMoney()->getAmount()) / $currencyMultiplier, 2);
         $last4 = $payment->getCardDetails()->getCard()->getLast4();
         $auth = $payment->getCardDetails()->getAuthResultCode();
@@ -1365,7 +1335,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                         logWrite('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
                     }
                     web_error_log('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
-                    $msg = $code;
+                    $msg = $code . ':' . $detail;
                     if ($useLogWrite) {
                         logWrite('Square pay request error for ' . $ccParams['transid'] . " of $msg");
                     }

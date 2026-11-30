@@ -70,7 +70,7 @@ $planRec = $_POST['planRec'];
 $existingPlan = $_POST['existingPlan'];
 $finalPayment = $_POST['finalPayment'];
 $planPayment = $_POST['planPayment'];
-if ($existingPlan !== null)
+if ($existingPlan !== null && $existingPlan != '')
     $orderId = $existingPlan['orderId'];
 else
     $orderId = $_POST['orderId'];
