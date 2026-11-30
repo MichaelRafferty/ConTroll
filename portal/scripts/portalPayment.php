@@ -68,12 +68,9 @@ $nonce = $_POST['nonce'];
 $amount = $_POST['amount'];
 $planRec = $_POST['planRec'];
 $existingPlan = $_POST['existingPlan'];
-$finalPayment = $_POST['finalPayment'];
+$finalPayment = $_POST['finalPayment']; //TODO: questioning this one
 $planPayment = $_POST['planPayment'];
-if ($existingPlan !== null && $existingPlan != '')
-    $orderId = $existingPlan['orderId'];
-else
-    $orderId = $_POST['orderId'];
+$orderId = $_POST['orderId'];
 $source = 'portal';
 
 if ($newplan) {
@@ -217,19 +214,17 @@ $currencyMultiplier = get_currencyMultiplier($currency);
 
 $order = cc_fetchOrder($source, $orderId, true);
 if ($order != null) {
-    if ($existingPlan === null) {
-        if ($amount != $order['totalAmountDue']) {
-            error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);
-            ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad total sent to Server'));
-            exit();
-        }
+    if ($amount != $order['totalAmountDue']) {
+        error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);
+        ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad total sent to Server'));
+        exit();
+    }
 
-        // test uses no multiplication, stripe uses multiplication, square??, check for both ways
-        if (round($taxAmount * $currencyMultiplier) != $order['taxAmount'] && $taxAmount != $order['taxAmount']) {
-            error_log('bad tax: post=' . $taxAmount . ', order=' . $order['taxAmount']);
-            ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad tax sent to Server'));
-            exit();
-        }
+    // test uses no multiplication, stripe uses multiplication, square??, check for both ways
+    if (round($taxAmount * $currencyMultiplier) != $order['taxAmount'] && $taxAmount != $order['taxAmount']) {
+        error_log('bad tax: post=' . $taxAmount . ', order=' . $order['taxAmount']);
+        ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad tax sent to Server'));
+        exit();
     }
 
     $customerId = $order['customerId'];
