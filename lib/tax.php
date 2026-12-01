@@ -13,7 +13,7 @@ function getTaxRates() : array {
 // get tax rates
     $taxRates = array();
     $QQ = <<<EOS
-SELECT taxField, rate, taxType, label
+SELECT taxField, rate, taxType, label, glNum
 FROM taxList
 WHERE active = 'Y' AND conid = ?
 ORDER BY taxField;
@@ -55,7 +55,7 @@ function hasTaxRates() : bool {
 
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0) {
-            foreach ($tax['taxItems'] as $taxItemName => $taxItem) {
+            foreach ($tax['taxItems'] as $taxItem) {
                 // check if anything is taxable using this rate
                 if ($taxItem['taxable'] == 'Y') {
                     return true;
@@ -106,7 +106,7 @@ function buildSquareAppliedTaxArray($taxitem = '', $lineid = 0) : array {
         if ($tax['rate'] > 0 && array_key_exists($taxitem, $tax['taxItems']) && $tax['taxItems'][$taxitem]['taxable'] == 'Y') {
             $taxArray[] = new Square\Types\OrderLineItemAppliedTax([
                 'uid' => $prefix . $tax['taxField'] . '-' . ($lineid + 1),
-                'taxUid' => $tax['taxField']
+                'taxUid' => $tax['taxField'],
             ]);
         }
     }
@@ -121,16 +121,13 @@ function buildCCAppliedTaxArray($taxitem = '') : array {
     getTaxRates();
 
     $taxArray = array();
-    $prefix = $taxitem;
-    if ($prefix != '')
-        $prefix .= '-';
-
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0 && array_key_exists($taxitem, $tax['taxItems']) && $tax['taxItems'][$taxitem]['taxable'] == 'Y') {
             $taxArray[] = [
                 'percentage' => $tax['rate'],
                 'taxUid' => $tax['taxField'],
                 'taxName' => $tax['label'],
+                'taxGL' => $tax['glNum'],
             ];
         }
     }
@@ -147,7 +144,6 @@ function buildSquareOrderTaxArray() : array {
 
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0) {
-
             $taxArray[] = new Square\Types\OrderLineItemTax([
                 'uid' => $tax['taxField'],
                 'name' => $tax['label'],
@@ -175,6 +171,7 @@ function buildCCOrderTaxArray() : array {
                 'uid' => $tax['taxField'],
                 'name' => $tax['label'],
                 'percentage' => $tax['rate'],
+                'glNum' => $tax['glNum'],
             ];
         }
     }
@@ -249,7 +246,7 @@ EOS;
 
     // strip the leading comma from each taxItemsDisplay while copying over the array
     $taxConfigArray = array();
-    foreach ($taxConfig as $taxField => $tax) {
+    foreach ($taxConfig as $tax) {
         if ($tax['taxItemsDisplay'] != '')
             $tax['taxItemsDisplay'] = substr($tax['taxItemsDisplay'], 2);
         $taxConfigArray[] = $tax;
@@ -278,7 +275,7 @@ function computeTax($item) : array {
     $taxes['totalTax_base'] = $item['basePriceMoney'];
     foreach ($item['taxes'] as $tax) {
         $taxField  = $tax['taxUid'];
-        $amt = round($item['basePriceMoney'] * $tax['percentage'] / 100.0, 0);
+        $amt = round($item['basePriceMoney'] * $tax['percentage'] / 100.0);
         $taxes[$taxField] = $amt;
         $taxes[$taxField . '_base'] = $item['basePriceMoney'];
         $taxes['totalTax'] += $amt;
@@ -288,11 +285,10 @@ function computeTax($item) : array {
 }
 
 // compute the net amount of the line item, based on removing inclusive taxes
-function taxInclusiveAdjust($type, $amount) {
+function taxInclusiveAdjust($type, $amount) : float {
     global $taxRates;
 
     getTaxRates();
-    $tax = 0;
     $inclusiveRates = 0;
 
     // first get the overall inclusive item, based on the sum of all the inclusive tax rates
@@ -328,7 +324,7 @@ function taxInclusiveAdjust($type, $amount) {
     return $netAmount;
 }
 
-function computeTotalTax(&$items, &$items2, $prices, &$orderValue, $currencyMultiplier) {
+function computeTotalTax(&$items, &$items2, $prices, &$orderValue, $currencyMultiplier) : array {
     $taxableAmounts = array();
     $taxes = array();
     $rates = array();
@@ -336,6 +332,7 @@ function computeTotalTax(&$items, &$items2, $prices, &$orderValue, $currencyMult
     $maxes = array('netPrice' => 0);
     $totalPrice = 0;
     $totalNetPrice = 0;
+    $totalTax = 0;
     // compute the total of each line item taxes as computed by computeTax
     for ($index = 0; $index < count($items); $index++) {
         $item = $items[$index];
