@@ -410,7 +410,7 @@ EOS;
                     $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
                 }
             } else if ($ccType == 'stripe') {
-                $totalTax  = round($item['total_tax_money']['amount'] / $currencyMultiplier, 2);
+                $totalTax  = round($item['tax']['total_tax_amount']/ $currencyMultiplier, 2);
                 $netPrice = round($item['unit_cost'] / $currencyMultiplier, 2);
             } else {
                // ccType = test

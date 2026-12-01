@@ -1302,7 +1302,7 @@ class Portal {
             }
         }
 
-        if (plan == null && !done) {
+        if (plan == null || !done) {
             let totalWording = '';
             if (plan == null)
                 totalWording = this.#selectedItems ? 'total amount of the selected items' : 'total amount for the cart';
@@ -1325,7 +1325,7 @@ class Portal {
         this.#makePaymentModal.show();
         resetCCPay();
         setTimeout(() => {
-            startCCPay(this.#paymentAmount * currencyMultiplier);
+            startCCPay(Math.round(this.#paymentAmount * currencyMultiplier));
         }, 250);
     }
 
