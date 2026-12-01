@@ -58,6 +58,7 @@ if (array_key_exists('location_portal', $cc)) {
 } else {
     $ccLocation = 'Unknown';
 }
+$ccType = $cc['type'];
 
 $loginId = getSessionVar('id');
 $loginType = getSessionVar('idType');
@@ -74,7 +75,7 @@ $orderId = $_POST['orderId'];
 $source = 'portal';
 
 if ($newplan) {
-    $amount = $planRec['downPayment'] + $planRec['nonPlanAmt'];
+    $amount = $planRec['dueToday'];
 }
 
 if (array_key_exists('couponDiscount', $_POST)) {
@@ -90,7 +91,7 @@ if (array_key_exists('preCouponAmountDue', $_POST)) {
 
 if (array_key_exists('taxAmount', $_POST)) {
     $taxAmount = round($_POST['taxAmount'], 2);
-    if ($newplan) {
+    if ($newplan && $ccType == 'square') {
         $amount += $taxAmount;
         $taxAmount = 0;
     }
@@ -213,7 +214,6 @@ $referenceId = $transId . '-' . 'pay-' . time();
 
 $currency = cc_getCurrency();
 $currencyMultiplier = get_currencyMultiplier($currency);
-$ccType = getConfValue('cc', 'type', '');
 
 $order = cc_fetchOrder($source, $orderId, true);
 $amount = round($amount, 2);

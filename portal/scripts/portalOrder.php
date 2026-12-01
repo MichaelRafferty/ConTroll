@@ -409,19 +409,14 @@ EOS;
                     $totalTax = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
                     $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
                 }
-            } else if (array_key_exists('total_tax_money', $item)) {
-                //TODO which one is this?
+            } else if ($ccType == 'stripe') {
                 $totalTax  = round($item['total_tax_money']['amount'] / $currencyMultiplier, 2);
-            } else {
-                //TODO which one is THIS
-                $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
-            }
-            if (array_key_exists('unit_cost', $item)) {
-                //TODO: combine with total tax for the proper cc type
                 $netPrice = round($item['unit_cost'] / $currencyMultiplier, 2);
-            } else if (array_key_exists('basePriceMoney', $item)) {
-                //TODO: combine with total tax for the proper cc type
+            } else {
+               // ccType = test
+                $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
                 $netPrice = round($item['basePriceMoney'] / $currencyMultiplier, 2);
+
             }
             $regId = $badge['regId'];
             $numUpd = dbSafeCmd($uR, 'ddi', array ($totalTax, $netPrice, $regId));
