@@ -89,9 +89,11 @@ if (array_key_exists('preCouponAmountDue', $_POST)) {
 }
 
 if (array_key_exists('taxAmount', $_POST)) {
-    $taxAmount = $_POST['taxAmount'];
-    if ($newplan)
+    $taxAmount = round($_POST['taxAmount'], 2);
+    if ($newplan) {
         $amount += $taxAmount;
+        $taxAmount = 0;
+    }
 } else {
     $taxAmount = 0;
 }
@@ -213,6 +215,7 @@ $currency = cc_getCurrency();
 $currencyMultiplier = get_currencyMultiplier($currency);
 
 $order = cc_fetchOrder($source, $orderId, true);
+$amount = round($amount, 2);
 if ($order != null) {
     if ($amount != $order['totalAmountDue']) {
         error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);

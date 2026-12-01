@@ -126,13 +126,9 @@ function cc_regTaxNotes($badge, $tax, $transid, $regid, $rowno) : array {
     else
         $newperid = 'missing';
 
-    if (array_key_exists('memCategory', $badge))
-        $taxName = cc__metaval($tax['label']);
-    else
-        $taxName = 'missing';
-
-    if (array_key_exists('glNum', $badge)) {
-        $glNum = $tax['glNum'];
+    $taxName = cc__metaval($tax['taxName']);
+    if (array_key_exists('taxGL', $tax)) {
+        $glNum = $tax['taxGL'];
     } else {
         $glNum = '';
     }
@@ -193,12 +189,12 @@ function cc_spaceNotes($space, $transid, $incCount, $addCount) : array {
         // MetaData: 9: sp.02,regionName,exhibitorId^exhibitorNum^incMbrAllowed/incMbrUsed^addMbrAllowed/addUsed^spaceId^transid^glnum
 
         $version = 'sp.02';
-        if (array_key_exists('glNum', $tax)) {
-            $glNum = $tax['glNum'];
+        if (array_key_exists('taxGL', $tax)) {
+            $glNum = $tax['taxGL'];
         } else {
             $glNum = '';
         }
-        $taxName = $tax['label'];
+        $taxName = $tax['taxName'];
         if (array_key_exists('exhibitorNumber', $space))
             $exhNum = $space['exhibitorNumber'];
         else

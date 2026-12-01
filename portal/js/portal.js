@@ -1340,7 +1340,7 @@ class Portal {
         if (recast)
             this.#planRecast = recast;
         this.#planPayment = 1;
-        this.makePayment(null, true);
+        this.makeOrder(payorPlan, 0);
     }
 
     // makePurchase - make the membership/plan purchase.
@@ -1375,9 +1375,20 @@ class Portal {
         let preTaxAmount = totalAmountDue;
         let netAmount = totalAmountDue;
         if (this.#existingPlan == null && this.#orderData && this.#orderData.rtn) {
-            preTaxAmount = this.#orderData.rtn.preTaxAmt;
-            netAmount = this.#orderData.rtn.netAmount;
-            taxAmount = this.#orderData.rtn.taxAmt;
+            preTaxAmount = Number(this.#orderData.rtn.preTaxAmt);
+            netAmount = Number(this.#orderData.rtn.netAmount);
+            taxAmount = Number(this.#orderData.rtn.taxAmt);
+        }
+
+        // if a new plan, and square, need to get tax amount from order lines with the tax item in them
+        if (newplan && ccType == 'square' && this.#orderData && this.#orderData.rtn && this.#orderData.rtn.items) {
+            for (let i = 0; i < this.#orderData.rtn.items.length; i++) {
+                let item = this.#orderData.rtn.items[i];
+                if (item.uid.match(/-tax\d*$/)) {
+                    taxAmount += Number(item.base_price_money.amount) / currencyMultiplier;
+                }
+            }
+            taxAmount = Math.round(taxAmount * 100) / 100;
         }
 
         let orderId = '';

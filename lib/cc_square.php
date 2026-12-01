@@ -314,7 +314,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     //  else (memberships + spaces):
     //      each membership is a line item
     //      each space is a line item
-    //      if a new plan is being set up, get the items from the plan that are paid, and those to defer
+    //      if a new plan is being set up, get the items from the plan that are paid, and those to defer,
+    //      and built tax lines for the taxes without saying it's tax, and not marking it deferred.
 
     if (array_key_exists('planPayment', $results))
         $planPayment = $results['planPayment'];
@@ -459,6 +460,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
             //$orderValue -= $results['discount'];
         }
 
+        $totalDiscountable = 0;
         if (array_key_exists('badges', $results) && is_array($results['badges']) && count($results['badges']) > 0) {
             $rowno = 0;
             foreach ($results['badges'] as $ord => $badge) {
@@ -537,13 +539,13 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
                     'basePriceMoney' => new Money([
-                        'amount' => round($netAmount * $currencyMultiplier, 2),
+                        'amount' => round($netAmount * $currencyMultiplier),
                         'currency' => $currency,
                     ]),
                 ]);
 
                 // apply taxes to badge memberships based on the taxable override flags for taxable vs. non taxable
-                if ($hasTax) {
+                if ($hasTax && array_key_exists('newplan', $results) && $results['newplan'] != 1) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     $taxArray = buildSquareAppliedTaxArray($badgeTaxable, $lineid);
                     if ($needTaxes == false)
@@ -558,29 +560,56 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                             'discountUid' => 'planDeferment',
                         ])));
                     }
+                }
 
-                    if ($couponDiscount &&
-                        (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
-                        $cat = $badge['memCategory'];
-                        if (in_array($cat, array ('standard', 'supplement', 'upgrade', 'add-on', 'virtual'))) {
-                            $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
-                                'uid' => 'couponDiscount-' . $lineid,
-                                'discountUid' => 'discount',
-                            ])));
-                        }
-                    }
-                    if ($managerDiscount &&
-                        (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
+                if ($couponDiscount &&
+                    (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
+                    $cat = $badge['memCategory'];
+                    if (in_array($cat, array ('standard', 'supplement', 'upgrade', 'add-on', 'virtual'))) {
                         $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
-                            'uid' => 'managerDiscount-' . $lineid,
+                            'uid' => 'couponDiscount-' . $lineid,
                             'discountUid' => 'discount',
                         ])));
                     }
-                    $orderLineitems[] = $item;
-                    $orderValue += $netAmount;
-                    $preTaxAmt += $amount;
-                    $lineid++;
-                    $rowno++;
+                }
+                if ($managerDiscount &&
+                    (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
+                    $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
+                        'uid' => 'managerDiscount-' . $lineid,
+                        'discountUid' => 'discount',
+                    ])));
+                }
+                $orderLineitems[] = $item;
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
+                $lineid++;
+                $rowno++;
+
+                if ($hasTax && array_key_exists('newplan', $results) && $results['newplan'] == 1) {
+                    $taxArray = buildCCAppliedTaxArray($badgeTaxable);
+                    // build the tax line items as actual items for this item, as a separate line item without a deferment
+                    // the / 100 on the amount is to convert from percentage to decimal
+                    foreach ($taxArray as $taxline) {
+                        $lineTaxAmt = round($netAmount * $taxline['percentage'] / 100, 2);
+                        $notesData = cc_regTaxNotes($badge, $taxline, $results['transid'], $regid, $rowno);
+                        $item = new OrderLineItem ([
+                            'itemType' => OrderLineItemItemType::Item->value,
+                            'uid' => 'badge' . ($lineid + 1) . '-' . $taxline['taxUid'],
+                            'name' => mb_substr($itemName, 0, 64) . $taxline['taxName'],
+                            'quantity' => 1,
+                            'note' => $notesData['note'],
+                            'metadata' => $notesData['metadata'],
+                            'basePriceMoney' => new Money([
+                                'amount' => round($lineTaxAmt * $currencyMultiplier),
+                                'currency' => $currency,
+                            ]),
+                        ]);
+                        $orderLineitems[] = $item;
+                        $orderValue += $lineTaxAmt;
+                        $preTaxAmt += $lineTaxAmt;
+                        $lineid++;
+                        $rowno++;
+                    }
                 }
             }
         }
@@ -630,7 +659,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 ]);
 
                 // apply taxes to spaces based on the space taxable flag
-                if ($hasTax) {
+                if ($hasTax /*&& array_key_exists('newplan', $results) && $results['newplan'] != 1*/) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
                     $taxArray = buildSquareAppliedTaxArray($spaceType, $lineid);
