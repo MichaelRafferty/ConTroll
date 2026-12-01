@@ -89,10 +89,9 @@ if (array_key_exists('preCouponAmountDue', $_POST)) {
     $preCouponAmountDue = $amount;
 }
 
-if (array_key_exists('taxAmount', $_POST)) {
+if (array_key_exists('taxAmount', $_POST) && $ccType ) {
     $taxAmount = round($_POST['taxAmount'], 2);
     if ($newplan && $ccType == 'square') {
-        $amount += $taxAmount;
         $taxAmount = 0;
     }
 } else {
