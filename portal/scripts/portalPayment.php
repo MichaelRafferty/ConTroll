@@ -213,6 +213,7 @@ $referenceId = $transId . '-' . 'pay-' . time();
 
 $currency = cc_getCurrency();
 $currencyMultiplier = get_currencyMultiplier($currency);
+$ccType = getConfValue('cc', 'type', '');
 
 $order = cc_fetchOrder($source, $orderId, true);
 $amount = round($amount, 2);
@@ -290,6 +291,29 @@ if ($amount > 0) {
         $nonceCode = $results['externalType'];
     else
         $nonceCode = $nonce;
+
+
+    // need to build the regular tax structure of a non plan payment if its a square new plan
+    if ($ccType == 'square' && $newplan == 1) {
+        // first look over the order items and rebuild the tax items from it
+        $phpOrder = json_decode(json_encode($order['order']), true);
+        $taxes = [];
+        $taxAmt = 0;
+        foreach ($phpOrder['line_items'] as $item) {
+            if (str_contains($item['uid'], '-tax')) {
+                $taxid = substr(strrchr($item['uid'], '-'), 1);
+                $itemTaxAmt = round($item['base_price_money']['amount'] / 100, 2);
+                if (array_key_exists($taxid, $taxes))
+                    $taxes[$taxid] = round($taxes[$taxid] + $itemTaxAmt, 2);
+                else
+                    $taxes[$taxid] = $itemTaxAmt;
+
+                $taxAmt += $itemTaxAmt;
+            }
+        }
+        $order['taxes'] = $taxes;
+        $taxAmt = round($taxAmt, 2);
+    }
 
 // now the main payment
     if ($taxAmt > 0)

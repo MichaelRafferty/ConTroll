@@ -59,6 +59,7 @@
     } else {
         $ccLocation = 'Unknown';
     }
+    $ccType = $cc['type'];
 
     $loginId = getSessionVar('id');
     $loginType = getSessionVar('idType');
@@ -386,20 +387,41 @@ EOS;
             $badge = $results['badges'][$index];
             $item = $rtn['items'][$index];
             // stripe vs square stuff
-            if (array_key_exists('tax', $item)) {
-                $totalTax  = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
+            $netPrice = $badge['price'];
+            $totalTax = 0;
+            if ($ccType == 'square') {
+                if ($newPlan == 1) {
+                    // due to the square issues with creating a tax defered item, need to find all the matching items and fix up total tax in the badge.
+                    // need to loop over all rtn items and find the matching index of the taxes for the regid
+                    $regId = $badge['regId'];
+                    for ($i = 0; $i < count($rtn['items']); $i++) {
+                        $item = $rtn['items'][$i];
+                        if ($item['metadata']['regId'] == $regId) {
+                            if (str_contains($item['uid'], '-tax')) {
+                                $totalTax += round($item['base_price_money']['amount']/ $currencyMultiplier, 2);
+                            } else {
+                                $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
+                            }
+                        }
+                    }
+                    $totalTax = round($totalTax, 2);
+                } else {
+                    $totalTax = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
+                    $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
+                }
             } else if (array_key_exists('total_tax_money', $item)) {
+                //TODO which one is this?
                 $totalTax  = round($item['total_tax_money']['amount'] / $currencyMultiplier, 2);
-            }
-            else {
+            } else {
+                //TODO which one is THIS
                 $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
             }
             if (array_key_exists('unit_cost', $item)) {
+                //TODO: combine with total tax for the proper cc type
                 $netPrice = round($item['unit_cost'] / $currencyMultiplier, 2);
             } else if (array_key_exists('basePriceMoney', $item)) {
+                //TODO: combine with total tax for the proper cc type
                 $netPrice = round($item['basePriceMoney'] / $currencyMultiplier, 2);
-            } else {
-                $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
             }
             $regId = $badge['regId'];
             $numUpd = dbSafeCmd($uR, 'ddi', array ($totalTax, $netPrice, $regId));
