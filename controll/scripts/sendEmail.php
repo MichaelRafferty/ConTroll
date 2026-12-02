@@ -69,10 +69,32 @@ if ($email == null || $email == '') {
 
 $response['test'] = $test;
 $macroSubstitution = false;
-if ($email_type == 'invReminder' || $email_type == 'exhAttReminder')
+if ($perm == 'exhibitor') {
     loadCustomText('exhibitor', 'emails', 'production');
-else
+    // figure out portal type from the exhibitsRegionYear
+    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
+        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
+        $fromEmailQ = <<<EOS
+SELECT ownerEmail
+FROM exhibitsRegionYears
+WHERE conid = ? AND id = ?;
+EOS;
+        $fromEmailR = dbSafeQuery($fromEmailQ, 'ii', array($conid, $exhibitsRegionYearId));
+        if ($fromEmailR === false || $fromEmailR->num_rows != 1) {
+            $response['error'] = 'Unable to get from email for this region, seek assistance.';
+            ajaxSuccess($response);
+        }
+        $emailFrom = $fromEmailR->fetch_row()[0];
+        $fromEmailR->free();
+    } else {
+        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
+        ajaxSuccess($response);
+        exit();
+    }
+} else {
     loadCustomText('controll', 'emails', 'production');
+    $emailFrom = $con['regadminemail'];
+}
 
 switch ($email_type) {
 case 'expire':
@@ -263,13 +285,6 @@ case 'invReminder':
     } else {
         $regionName = 'Art Show';
     }
-    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
-        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
-    } else {
-        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
-        ajaxSuccess($response);
-        exit();
-    }
     $emailQ = <<<EOQ
 WITH soldCount AS (
     SELECT ry.id, COUNT(s.item_purchased) AS numPurchased
@@ -313,13 +328,6 @@ case 'exhAttReminder':
         $portalType = $_POST['portalType'];
     } else {
         $portalType = 'artist';
-    }
-    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
-        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
-    } else {
-        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
-        ajaxSuccess($response);
-        exit();
     }
     $emailQ = <<<EOQ
 WITH soldCount AS (
@@ -414,7 +422,7 @@ if ($test) {
 
 $response['emailText'] = $email_text;
 $response['emailHTML'] = $email_html;
-$response['emailFrom'] = $con['regadminemail'];
+$response['emailFrom'] = $emailFrom;
 $response['emailTo'] =  $email_array;
 $response['emailCC'] = null;
 $response['emailSubject'] = $con['label'] . ": $email_subject";
