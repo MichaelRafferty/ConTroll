@@ -40,6 +40,7 @@ $SiteSelectionURL = getConfValue('portal', 'siteselectionURL');
 $virtualURL = getConfValue('portal', 'virtualURL');
 $worldCon = getConfValue('portal', 'worldcon', '0');
 $wsfsCat = getConfValue('portal', 'wsfsCategory', 'wsfs');
+$needWSFSCategoryList = ',' . getConfValue('portal', 'needWSFSCategoryList', 'supplement') . ',';
 $wsfsNomCat = getConfValue('portal', 'wsfsnomCategory', 'wsfsnom');
 // ages not allowed to enter a contract (make a payment)
 $agePurchaseRestriction = getConfValue('portal', 'agePurchaseRestriction', '');
@@ -87,6 +88,7 @@ $config_vars['conid'] = $conid;
 $config_vars['worldcon'] = $worldCon;
 $config_vars['wsfsCat'] = $wsfsCat;
 $config_vars['wsfsnomCategory'] = $wsfsNomCat;
+$config_vars['needWSFSCategoryList'] = $needWSFSCategoryList;
 $config_vars['nomnomExists'] = $NomNomURL != '';
 $config_vars['businessExists'] = $BusinessMeetingURL != '';
 $config_vars['virtualExists'] = $virtualURL != '';
