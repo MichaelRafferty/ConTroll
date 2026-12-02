@@ -313,13 +313,17 @@ INSERT INTO `controllAppPages` VALUES
 INSERT INTO `controllAppSections` VALUES
     ('profile', 'profile', 'profile', 'Information Block for Profile Fields'),
     ('portal', 'email', 'donation', 'Donation Thank you Email'),
-    ('portal', 'paymentHistory', 'main', 'Only Page Section');
+    ('portal', 'paymentHistory', 'main', 'Only Page Section'),
+    ('portal', 'portal', 'paymentDue', 'Payment Due Modal');
 
 INSERT INTO `controllAppItems` VALUES
     ('profile', 'profile', 'profile', 'emergencyContact', 'Info block for emergency Contact'),
     ('portal', 'email', 'donation', 'html', 'HTML portion of Donation acknowledgement Email'),
     ('portal', 'email', 'donation', 'text', 'Text portion of Donation acknowledgement Email'),
-    ('portal', 'paymentHistory', 'main', 'plans', 'Directly below the payment plans, if any');
+    ('portal', 'paymentHistory', 'main', 'plans', 'Directly below the payment plans, if any'),
+    ('portal', 'portal', 'paymentDue', 'before', 'Top of the Payment Due Modal'),
+    ('portal', 'portal', 'paymentDue', 'after', 'Bottom of the Payment Due Modal');
+
 
 
 INSERT INTO `controllTxtItems` VALUES

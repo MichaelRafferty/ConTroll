@@ -687,7 +687,19 @@ function draw_PaymentDueModal() : void {
                     <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
                 </div>
                 <div class='modal-body' style='padding: 4px; background-color: lightcyan;'>
+                    <div class="container-fluid">
+                        <div class='row'>
+                            <div class='col-sm-12'>
+                                <?php outputCustomText('paymentDue/before'); ?>
+                            </div>
+                        </div>
+                    </div>
                     <div class='container-fluid' id="paymentDueBody">
+                    </div>
+                    <div class='row'>
+                        <div class='col-sm-12'>
+                            <?php outputCustomText('paymentDue/after'); ?>
+                        </div>
                     </div>
                     <div class='container-fluid'>
                         <div class='row'>
