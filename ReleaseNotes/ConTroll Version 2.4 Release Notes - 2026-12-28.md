@@ -17,6 +17,7 @@
       * worldcon: must be 1 for enabling auto cancellation of WSFSNOM
       * wsfsCategory: memCategory of the WSFS memberships (default wsfs)
       * wsfsnomCategory: memCategory of the WSFS Nomination membership (default wsfsnom)
+      * needWSFSCategoryList: comma separated list of memCategories that need to be WSFS members to purchase
   * reg_secret.ini:
     * lumiSalt: salt to use for computing LUMI password for busines meeting login
   * reg_conf.ini:

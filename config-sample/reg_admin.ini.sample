@@ -256,8 +256,11 @@ oauthhrs=8
 ; worldcon=
 ;;; if Worldcon is a 1, for cancelling a WSFSnom when you buy a WSFS, you need the wsfsCategory and wsfsnomCategory.  These default to wsfs and wsfsnom if
 omitted
+; membership categories needed for wsfs rights and dependencies
 ; wsfsCategory=wsfs
 ; wsfsnomCategory=wsfsnom
+; needWSFSCategoryList is a CSV (no blanks), with a list of all membership categories that require a pre-existing wsfs membership
+; needWSFSCategoryList=supplement
 ;;; nomdate: cutoff for WSFS nominations memberships, memberships purchased before this date can nominate for the Hugos
 ; nomdate="YYYY/MM/DD"
 ;;; nomnom items: NomNom is the program used for voting.  It requires several values for communications.
