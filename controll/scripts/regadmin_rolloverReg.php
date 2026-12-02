@@ -198,7 +198,7 @@ INSERT INTO reg(conid, perid, create_date, price, couponDiscount, paid, status, 
 VALUES(?, ?, CURRENT_TIMESTAMP, 0, 0, 0, 'paid', ?, ?, ?, ?, ?, ?);
 EOS;
 $insNoteSQL = <<<EOS
-insert into regActions(logdate, source, userid, tid, regid, action,notes)
+INSERT INTO regActions(logdate, source, userid, tid, regid, action,notes)
 values(now(),?,?,?,?,'notes', ?);
 EOS;
 
