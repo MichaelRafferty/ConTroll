@@ -18,7 +18,7 @@ EOS;
             $mQ = <<<EOS
 SELECT m.memAge
 FROM reg r
-JOIN memList m ON r.memId = m.id
+JOIN memList m ON r.memId = m.id AND m.memAge != 'all'
 WHERE r.conid = ? And r.perid = ?
 EOS;
             $upQ = <<<EOS
@@ -35,7 +35,7 @@ EOS;
             $mQ = <<<EOS
 SELECT m.memAge
 FROM reg r
-JOIN memList m ON r.memId = m.id
+JOIN memList m ON r.memId = m.id AND m.memAge != 'all'
 WHERE r.conid = ? And r.newperid = ?
 EOS;
             $upQ = <<<EOS
@@ -54,7 +54,9 @@ EOS;
         $currentAgeConid = $pA['currentAgeConid'];
         $currentAgeType = $pA['currentAgeType'];
 
-        $needAge = $currentAgeType == null || $currentAgeConid < $conid;
+        $needAge = $currentAgeType == null || $currentAgeType == '' || $currentAgeConid == NULL || $currentAgeConid < $conid;
+        if (!$needAge)
+            return '';  // age is already set
 
         $mR = dbSafeQuery($mQ, 'ii', array($conid, $personId));
         if ($mR === false || $mR->num_rows == 0)
@@ -75,17 +77,10 @@ EOS;
         if ($curAge == null) // nothing we can use for updating
             return '';
 
-        if ($needAge) {
-            // set the age from the memberships for this person
-            $numUpd = dbSafeCmd($upQ, 'isi', array($conid, $curAge, $personId));
-            if ($numUpd == 1)
-                return '';
-            return "Unable to update the age for person $personId";
-        }
 
-        // validate the age
-        if ($curAge != $currentAgeType)
-            return "Warning: person $personId current age ($currentAgeType) does not match the membership type ($curAge)";
-
-        return '';
+        // set the age from the memberships for this person
+        $numUpd = dbSafeCmd($upQ, 'isi', array($conid, $curAge, $personId));
+        if ($numUpd == 1)
+            return '';
+        return "Unable to update the age for person $personId";
     }
