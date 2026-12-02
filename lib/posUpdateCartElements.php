@@ -415,6 +415,9 @@ EOS;
             $policy_upd += updateMemberPolicies($conid, $cartrow['perid'], 'p', $user_perid, 'p');
         }
 
+        // update the age for this person
+        updateAgeFromMembership($cartrow['perid'], 'p', $conid);
+
         // since we can add/delete memberships, re-select the memberships for this perid to get the current list
         $selR = dbSafeQuery($selReg, $selRdt, array ($conid, $cartrow['perid'], $conid, $conid + 1));
         if ($selR === false) {
@@ -444,6 +447,7 @@ EOS;
         ajaxSuccess($response);
         exit();
     }
+
     $response['message'] = "$per_ins members inserted, $per_upd members updated, $reg_ins memberships inserted, $reg_upd memberships updated, $reg_del memberships deleted";
     $response['updated_perinfo'] = $cart_perinfo;
     $response['master_tid'] = $master_transid;
