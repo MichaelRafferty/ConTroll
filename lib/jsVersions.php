@@ -19,7 +19,7 @@ function getTabulatorIncludes(): array {
 // JS Version items
 global $portalJSVersion, $libJSversion, $controllJSversion, $globalJSversion, $atJSversion, $exhibitorJSversion, $onlineregJSversion;
 $portalJSVersion = '2.3.11';
-$libJSversion = '2.3.28';
+$libJSversion = '2.3.29';
 $controllJSversion = '2.3.32';
 $globalJSversion = '2.3.7';
 $atJSversion = '2.3.11';
