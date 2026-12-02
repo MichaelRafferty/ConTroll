@@ -994,6 +994,42 @@ class Portal {
             this.#selectIds[idkey].id = idkey.replace('other-', '');
             this.#selectIds[idkey].dom = document.getElementById(idkey);
             this.#selectIds[idkey].mem = this.#selectMems[idkey];
+            if (config.worldcon != 0) {
+                this.#selectIds[idkey].needs = null;
+                this.#selectIds[idkey].controls = null;
+            }
+        }
+
+        if (config.worldcon != 0) {
+            // now build the needs and controls entries for each item in the #selectIds list
+            //  needs = dom object of wsfs it depends on
+            //  controls = array of dom objects of needWSFS it controls
+            let idKeys = Object.keys(this.#selectIds);
+            for (let idkey of idKeys) {
+                let mem = this.#selectIds[idkey].mem;
+                // is this one a "wsfs" item?
+                if (mem.memCategory == config.wsfsCat) {
+                    // now find all the ones that depend on this one
+                    this.#selectIds[idkey].controls = [];
+                    let newperid = mem.regNewperid;
+                    let perid = mem.regPerid;
+                    // loop over the list looking for ones that match this person and are in the controlled categories
+                    for (let depkey of idKeys) {
+                        if (idkey == depkey)
+                            continue; // skip itself
+                        let dmem = this.#selectIds[depkey].mem;
+                        if (dmem.regNewperid != newperid || dmem.regPerid != perid)
+                            continue; // not one of same person as idkey
+
+                        // check if it is on a controlled memCategory
+                        if (config.needWSFSCategoryList.includes(',' + dmem.memCategory + ',')) {
+                            // we have a controlled item, add it to the controlls list and add this item to the need for this record
+                            this.#selectIds[idkey].controls.push(this.#selectIds[depkey].dom);
+                            this.#selectIds[depkey].needs = this.#selectIds[idkey].dom;
+                        }
+                    }
+                }
+            }
         }
         let plansEligible = paymentPlans.plansEligible(this.#payAllList);
         document.getElementById('payAllPlanRow').hidden = !plansEligible;
