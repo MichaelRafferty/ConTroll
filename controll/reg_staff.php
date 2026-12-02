@@ -942,6 +942,15 @@ draw_fileManagerModals($authToken);
                     <div class='col-sm-10 p-0' id='edit_registration_label'></div>
                 </div>
                 <div class='row mt-1'>
+                    <div class='col-sm-1'>
+                        <lable for='editNote'>Note:</lable>
+                    </div>
+                    <div class='col-sm-auto'>
+                        <input type='text' class='form-control form-control-sm' id='editNote'
+                               size='128' maxlength='220' placeholder='Enter reason for editing registration'>
+                    </div>
+                </div>
+                <div class='row mt-1'>
                     <div class='col-sm-1'>Reg Type:</div>
                     <div class='col-sm-auto'>New:</div>
                     <div class='col-sm-auto' id='edit_memSelect'></div>

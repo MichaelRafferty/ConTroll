@@ -1005,6 +1005,7 @@ function changeRegsData(data, rowdata) {
     </div>
 `;
     changeBodyDiv.innerHTML = html;
+    document.getElementById("editNote").value = '';
     changeModal.show();
 }
 
@@ -1730,6 +1731,7 @@ function changeEditSave(override) {
     let newStatus = null;
     if (newStatusSelect)
         newStatus = document.getElementById('newStatus').value;
+    let editNote = document.getElementById('editNote').value;
 
     if (editNewPaid)
         newPaid = editNewPaid.value;
@@ -1755,7 +1757,7 @@ function changeEditSave(override) {
         let warnings = '';
         let numWarnings = 0;
         let balanceDue = 0;
-        if (config.finance == 1) {
+        if (config.finance == 1 && newStatus == 'paid') {
             balanceDue = +Number(Number(newPrice) - (Number(newPaid) + Number(newDiscount))).toFixed(2);
             if (newPrice != +Number(Number(newPaid) + Number(newDiscount)).toFixed(2)) {
                 warnings += 'Price of ' + newPrice + ' does not equal the sum of Paid + Coupon Discount of ' +
@@ -1812,6 +1814,7 @@ function changeEditSave(override) {
             couponDiscount: newDiscount,
             status: newStatus,
         },
+        note: editNote,
         source: config.source,
     };
     // update current row memId to memId, mdId
@@ -2058,7 +2061,7 @@ function getData(style) {
                 return;
             }
             checkRefresh(data);
-            if (data.success !== undefined) {
+            if (data.success !== undefined  && style != 'r') {
                 show_message(data.success, 'success');
             }
             if (data.warn !== undefined) {
