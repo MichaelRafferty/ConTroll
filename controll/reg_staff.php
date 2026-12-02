@@ -129,7 +129,7 @@ draw_fileManagerModals($authToken);
                                     <div class='col-sm-auto' id='editMemListConID'></div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'><label for='edidMemListSortOrder'>Sort Order:</label></div>
+                                    <div class='col-sm-2'><label for='editMemListSortOrder'>Sort Order:</label></div>
                                     <div class='col-sm-10'>
                                         <input type="number" id="editMemListSortOrder" onchange='memListModalMarkDirty(true);'
                                         placeholder="Sort Order"/>
@@ -205,7 +205,7 @@ draw_fileManagerModals($authToken);
                                     </div>
                                     <div class='col-sm-7'>
                                         <input type='text' name='editMemListBundleContains' id='editMemListBundleContains'
-                                               onchange="recomputeBundlePrice()",
+                                               onchange="recomputeBundlePrice()"
                                                placeholder='List of IDs in bundle' size='64' maxlength='256'/>
                                     </div>
                                 </div>
