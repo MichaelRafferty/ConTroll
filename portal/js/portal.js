@@ -1042,6 +1042,23 @@ class Portal {
             checked = !checked;
             element.checked = checked;
         }
+        // if worldcon
+        //      if checked, make sure it's needs is checked
+        //      if unchecked, make sure it's controls are unchecked
+        if (config.worldcon != 0) {
+            let key = 'other-' + id;
+            if (checked) {
+                if (this.#selectIds[key].needs != null)
+                   this.#selectIds[key].needs.checked = checked;
+            } else {
+                if (this.#selectIds[key].controls != null) {
+                    let controls = this.#selectIds[key].controls;
+                    for (let i = 0; i < controls.length; i++) {
+                        controls[i].checked = checked;
+                    }
+                }
+            }
+        }
         if (checked) {
             this.#partialPayAmt += Number(bal);
         } else {
