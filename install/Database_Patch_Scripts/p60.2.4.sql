@@ -438,6 +438,6 @@ DELIMITER ;
 ALTER TABLE payorPlans ADD COLUMN orderId varchar(64) DEFAULT NULL
     COMMENT 'For Square all payments against the plan must use the same order, as a partial payment, this is the Square Order ID for the plan';
 
-INSERT INTO patchLog(id, name) VALUES(x60, 'Release 2.4');
+INSERT INTO patchLog(id, name) VALUES(60, 'Release 2.4');
 
 SELECT 'Now run the memMapCleanup.php script in the install directory'
