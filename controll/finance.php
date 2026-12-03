@@ -1,6 +1,7 @@
 <?php
 require_once "lib/base.php";
 require_once "../lib/paymentPlans.php";
+require_once '../lib/gl.php';
 require_once "../lib/tax.php";
 require_once 'lib/sessionAuth.php';
 require_once 'lib/fileManager.php';
@@ -17,6 +18,17 @@ $regConf = get_conf('reg');
 $conConf = get_conf('con');
 $usps = get_conf('usps');
 
+[$gl, $glNums, $glLabels] = getGL();
+
+// build gl list select options
+$glEditorList = [];
+$glEditorList[''] = 'No GL Assigned';
+$glNumSelect = '<option value="">No GL assigned</option>' . PHP_EOL;
+foreach ($glLabels as $glNum => $glLabel) {
+    $glNumSelect .= '<option value="' . $glNum . '">' . $glNum . ': ' . $glLabel . '</option>';
+    $glEditorList[$glNum] = "$glNum: $glLabel";
+}
+
 $cdn = getTabulatorIncludes();
 page_init($page,
     /* css */ array($cdn['tabcss'], $cdn['tabbs5'],'css/base.css'),
@@ -24,6 +36,9 @@ page_init($page,
                     //$cdn['luxon'],
                     $cdn['tabjs'],
                     'js/tinymce/tinymce.min.js',
+                    'js/glConfig.js',
+                    'js/glMbrConfig.js',
+                    'js/glExhConfig.js',
                     'js/taxConfig.js',
                     'js/finance.js',
                     'js/planSetup.js',
@@ -58,7 +73,7 @@ if ($cR !== false) {
     $cR->free();
 }
 $mQ = <<<EOS
-SELECT id, conid, label, memType, memCategory, memAge
+SELECT id, mdId, conid, label, memType, memCategory, memAge
 FROM memLabel
 WHERE price > 0 AND ((memCategory != 'yearahead' AND conid = ?) OR (memCategory = 'yearahead' AND conid = ?))
 ORDER BY conid, sort_order
@@ -72,7 +87,7 @@ if ($mR !== false) {
 
 // for coupons
 $limitSQL = <<<EOS
-SELECT id, label, price, enddate
+SELECT id, mdId, label, price, enddate
 FROM memLabel
 WHERE conid = ? AND price > 0 AND memCategory not in ('freebie', 'rollover', 'cancel', 'addon', 'add-on')
 ORDER BY label, enddate, price
@@ -555,7 +570,7 @@ EOS;
         <div class='modal-content'>
             <div class='modal-header bg-primary text-bg-primary'>
                 <div class='modal-title'>
-                    <strong>Edit Sales Tax: <span id="tax-title"></span></strong>
+                    <strong>EditGL M Sales Tax: <span id="tax-title"></span></strong>
                 </div>
                 <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
             </div>
@@ -605,23 +620,28 @@ EOS;
                     </div>
                     <div class='row mt-2'>
                         <div class='col-sm-2'>
-                            <label for='taxGLNum' class='form-label-sm'>GL Number</label>
+                            <label for='taxType' class='form-label-sm'><span class='text-dark'><?php echo $star; ?>Tax Type</span></label>
                         </div>
-                        <div class="col-sm-auto">
-                            <input class='form-control-sm' type='text' name='taxGLNum' id='taxGLNum' size='16' maxlength='16'
-                                   onchange="tax.editFieldChanged('taxGLNum')" tabindex=" <?php echo $tabindex; $tabindex += 10; ?>"/>
+                        <div class='col-sm-auto'>
+                            <select id="taxType", name="TaxType" onchange="tax.editFieldChanged('taxType')"
+                                    tabindex=" <?php echo $tabindex; $tabindex += 10; ?>">
+                                <option value="E">Exclusive Tax</option>
+                                <option value="I">Inclusive Tax</option>
+                            </select>
                         </div>
-                        <div class="col-sm">Optional for Accounting</div>
+                        <div class='col-sm'>Inclusive means the tax is included in the price, such as VAT, exclusive taxes are added to the price.</div>
                     </div>
                     <div class='row mt-2'>
                         <div class='col-sm-2'>
-                            <label for='taxGLLabel' class='form-label-sm'>GL Label</label>
+                            <label for='taxGLNum' class='form-label-sm'>General Ledger</label>
                         </div>
-                        <div class="col-sm-auto">
-                            <input class='form-control-sm' type='text' name='taxGLLabel' id='taxGLLabel' size='64' maxlength='64'
-                                   onchange="tax.editFieldChanged('taxGLLabel')" tabindex=" <?php echo $tabindex; $tabindex += 10; ?>"/>
+                        <div class='col-sm-auto'>
+                            <select iname='taxGLNum' id='taxGLNum'
+                                    onchange="tax.editFieldChanged('taxGLNum')" tabindex=" <?php echo $tabindex; $tabindex += 10; ?>">
+                            <?php echo $glNumSelect; ?>
+                            </select>
                         </div>
-                        <div class='col-sm'>Optional for Accounting</div>
+                        <div class="col-sm">Optional for Accounting</div>
                     </div>
                     <div class='row mt-4'>
                         <div class="col-sm-auto">
@@ -631,9 +651,9 @@ EOS;
                     <div class='row mt-2'>
                         <div class='col-sm-2'></div>
                         <div class='col-sm-auto'>
-                            Note: rows with a '-' in this column will act as the same as the default taxable value for that row.<br/>
-                            Rows with a Y or N will override the default taxable value and use the value in the taxable column.<br/>
-                            To change a taxable entry, click on the cell and choose the new value from the dropdown list.
+                            Note: rows with a '-' in the "Taxable (editable)" column will act as the same as the "Default Taxable" value for that row.<br/>
+                            Rows with a Y or N will override the "Default Taxable" value and use the value in the "Taxable" column.<br/>
+                            To change a "Taxable" entry, click on the cell and choose the new value from the dropdown list.
                         </div>
                     </div>
                     <div class='row mt-2'>
@@ -668,7 +688,19 @@ EOS;
         <li>
             <button class='nav-link' id='glConfig-tab' data-bs-toggle='pill' data-bs-target='#glConfig-pane' type='button' role='tab'
                     aria-controls='nav-configuration' aria-selected='false' onclick="finance.setFinanceTab('glConfig-pane');">
-                General Ledger Setup
+                GL Configuration
+            </button>
+        </li>
+        <li>
+            <button class='nav-link' id='mbrConfig-tab' data-bs-toggle='pill' data-bs-target='#mbrConfig-pane' type='button' role='tab'
+                    aria-controls='nav-configuration' aria-selected='false' onclick="finance.setFinanceTab('mbrConfig-pane');">
+                Membership GL Assignment
+            </button>
+        </li>
+        <li>
+            <button class='nav-link' id='exhConfig-tab' data-bs-toggle='pill' data-bs-target='#exhConfig-pane' type='button' role='tab'
+                    aria-controls='nav-configuration' aria-selected='false' onclick="finance.setFinanceTab('exhConfig-pane');">
+                Exhibitors GL Assignment
             </button>
         </li>
         <?php } ?>
@@ -704,6 +736,9 @@ EOS;
     var paymentPlans = <?php echo json_encode($paymentPlans); ?>;
     var memCategories = <?php echo json_encode($memCategories); ?>;
     var memLabels = <?php echo json_encode($memLabels); ?>;
+    var glNums = <?php echo json_encode($glNums); ?>;
+    var glLabels = <?php echo json_encode($glLabels); ?>;
+    var glEditorList = <?php echo json_encode($glEditorList); ?>;
 </script>
     <div class='tab-content ms-2' id='overview-content'>
         <div class='container-fluid'>
@@ -718,7 +753,9 @@ EOS;
                     <ol>
                         <li>Sales Tax Configuration - set tax rates for this convention year</li>
     <?php if ($config_vars['useGL'] == 1) { ?>
-                        <li>General Ledger Configuration – Set up GL Numbers and Labels for this convention</li>
+                        <li>GL Configuration – Set up General Ledger Numbers and Labels for this convention</li>
+                        <li>Membership GL Assignment – Set up General Ledger Numbers for the memberships for this convention</li>
+                        <li>Exhibitors GL Assignment – Set up General Ledger Numbers for the Artists and Dealers for this convention</li>
     <?php } ?>
                         <li>Payment Plan Configuration – Set up payment plans for this convention year</li>
                         <li>Payor Plans – Display/(future)Change payor plans</li>
@@ -755,6 +792,92 @@ EOS;
             </div>
             <div class='row mt-2'>
                 <div class='col-sm-12' id='glConfigTable'></div>
+            </div>
+            <div class='row mt-2 mb-2'>
+                <div class='col-sm-auto p-1 ps-3 pe-3 tabulator-paginator paginationBGColor' id='glPaginationDiv'></div>
+                <div class='col-sm-auto'>
+                    <button id='gl-undo' type='button' class='btn btn-secondary btn-sm' onclick='gl.undo(); return false;' disabled>Undo</button>
+                    <button id='gl-redo' type='button' class='btn btn-secondary btn-sm' onclick='gl.redo(); return false;' disabled>Redo</button>
+                    <button class='btn btn-sm btn-secondary' onclick='gl.addNew();'>Add New</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button class='btn btn-sm btn-primary' id='glSaveBtn' onclick='gl.save();' disabled>Save Changes</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='gl-csv' type='button' class='btn btn-info btn-sm'
+                            onclick=gl.downloadGLs('csv'); return false;
+                    ">Download CSV</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='gl-xlsx' type='button' class='btn btn-info btn-sm'
+                            onclick=gl.downloadGLs('xlsx'); return false;
+                    ">Download Excel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class='tab-pane fade' id='mbrConfig-pane' role='tabpanel' aria-labelledby='mbrConfig-tab' tabindex='0' hidden>
+        <div class='container-fluid'>
+            <div class='row mt-2'>
+                <div class='col-sm-6' id='mbrConfigDiv'><H1 class='h3'><b>Membership General Ledger Configuration:</b></H1></div>
+                <div class='col-sm-5 text-end'>
+                    <strong><a href='markdown.php?mdf=md/DateFiltering.md' target='_blank'>How to filter on the Start/End Date column</a></strong>
+                </div>
+            </div>
+            <div class='row mt-2'>
+                <div class='col-sm-12' id='mbrConfigTable'></div>
+            </div>
+            <div class='row mt-2 mb-2'>
+                <div class='col-sm-auto p-1 ps-3 pe-3 tabulator-paginator paginationBGColor' id='mbrPaginationDiv'></div>
+                <div class='col-sm-auto'>
+                    <button id='mbr-undo' type='button' class='btn btn-secondary btn-sm' onclick='mbr.undo(); return false;' disabled>Undo</button>
+                    <button id='mbr-redo' type='button' class='btn btn-secondary btn-sm' onclick='mbr.redo(); return false;' disabled>Redo</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button class='btn btn-sm btn-primary' id='mbrSaveBtn' onclick='mbr.save();' disabled>Save Changes</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='mbr-csv' type='button' class='btn btn-info btn-sm'
+                            onclick=mbr.downloadGLs('csv'); return false;
+                    ">Download CSV</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='mbr-xlsx' type='button' class='btn btn-info btn-sm'
+                            onclick=mbr.downloadGLs('xlsx'); return false;
+                    ">Download Excel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class='tab-pane fade' id='exhConfig-pane' role='tabpanel' aria-labelledby='exhConfig-tab' tabindex='0' hidden>
+        <div class='container-fluid'>
+            <div class='row mt-2'>
+                <div class='col-sm-6' id='exhConfigDiv'><H1 class='h3'><b>Exhibitors General Ledger Configuration:</b></H1></div>
+                <div class='col-sm-5 text-end'>
+                    <strong><a href='markdown.php?mdf=md/DateFiltering.md' target='_blank'>How to filter on the Start/End Date column</a></strong>
+                </div>
+            </div>
+            <div class='row mt-2'>
+                <div class='col-sm-12' id='exhConfigTable'></div>
+            </div>
+            <div class='row mt-2 mb-2'>
+                <div class='col-sm-auto'>
+                    <button id='exh-undo' type='button' class='btn btn-secondary btn-sm' onclick='exh.undo(); return false;' disabled>Undo</button>
+                    <button id='exh-redo' type='button' class='btn btn-secondary btn-sm' onclick='exh.redo(); return false;' disabled>Redo</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button class='btn btn-sm btn-primary' id='exhSaveBtn' onclick='exh.save();' disabled>Save Changes</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='exh-csv' type='button' class='btn btn-info btn-sm'
+                            onclick=exh.downloadGLs('csv'); return false;
+                    ">Download CSV</button>
+                </div>
+                <div class='col-sm-auto'>
+                    <button id='br-xlsx' type='button' class='btn btn-info btn-sm'
+                            onclick=exh.downloadGLs('xlsx'); return false;
+                    ">Download Excel</button>
+                </div>
             </div>
         </div>
     </div>

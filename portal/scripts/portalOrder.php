@@ -18,12 +18,8 @@
 
     $condata = get_con();
     $conid = $condata['id'];
-    $conf = get_conf('con');
-    $portal_conf = get_conf('portal');
-    $ini = get_conf('reg');
-    $log = get_conf('log');
     load_cc_procs();
-    logInit($log['reg']);
+    logInit(getConfValue('log', 'reg'));
 
     $response['conid'] = $conid;
 
@@ -63,14 +59,19 @@
     } else {
         $ccLocation = 'Unknown';
     }
+    $ccType = $cc['type'];
 
     $loginId = getSessionVar('id');
     $loginType = getSessionVar('idType');
 
     $plan = $_POST['plan'];
     $newPlan = $_POST['newplan'];
-    $amount = $_POST['amount'];
     $planRec = $_POST['planRec'];
+    if ($newPlan == 1) {
+        $amount = $planRec['dueToday'];
+        $total = $planRec['totalAmountDue'];
+    } else
+        $amount = $_POST['amount'];
     $existingPlan = $_POST['existingPlan'];
     $planPayment = $_POST['planPayment'];
 
@@ -92,9 +93,9 @@
         $cancelOrderId = null;
     }
 
-    if (array_key_exists('otherMemberships', $_POST)) {
+    if (array_key_exists('orderMemberships', $_POST)) {
         try {
-            $otherMemberships = json_decode($_POST['otherMemberships'], true, 512, JSON_THROW_ON_ERROR);
+            $orderMemberships = json_decode($_POST['orderMemberships'], true, 512, JSON_THROW_ON_ERROR);
         }
         catch (Exception $e) {
             $msg = 'Caught exception on json_decode: ' . $e->getMessage() . PHP_EOL . 'JSON error: ' . json_last_error_msg() . PHP_EOL;
@@ -104,7 +105,7 @@
             exit();
         }
     } else {
-        $otherMemberships = [];
+        $orderMemberships = [];
     }
 
 // and the coupon values
@@ -153,7 +154,7 @@
         // load the badge array to mark what is being paid for
         $totalDiscount = 0;
         $badges = [];
-        foreach ($otherMemberships as $key => $mem) {
+        foreach ($orderMemberships as $key => $mem) {
             if (!array_key_exists('payThis', $mem))
                 continue;
             //if ($mem['payThis'] != 1)
@@ -242,6 +243,10 @@ EOS;
             $valid = true;
             while ($badgeL = $badgeRegR->fetch_assoc()) {
                 $reg = $badges[$badgeIndex[$badgeL['id']]]; // get the passed reg record
+                if ($reg['paid'] === null)
+                    $reg['paid'] = 0;
+                if ($badgeL['paid'] === null)
+                    $badgeL['paid'] = 0;
                 // compare the fields
                 if ($reg['memId'] != $badgeL['memId'] || $reg['conid'] != $badgeL['conid'] || $reg['status'] != $badgeL['status'] ||
                     $reg['price'] != $badgeL['price'] || $reg['paid'] != $badgeL['paid'])
@@ -255,10 +260,12 @@ EOS;
         }
 
         if ($newPlan == 1) {
+            $hasTax =   $hasTax = hasTaxRates();
             $badges = whatMembershipsInPlan($badges, $planRec);
             $deferredAmount = $planRec['balanceDue'];
         } else foreach ($badges as $keyPlanBadge => $badge) {
             $badges[$keyPlanBadge]['inPlan'] = false;
+            $hasTax = false;
         }
 
         // ok, the Portal data is now loaded, now deal with re-pricing things, based on the real tables
@@ -276,17 +283,23 @@ EOS;
 
         //// $rules = $data['rules'];
         //// TODO: load and apply rules checks here to $badges
-        $data = computePurchaseTotals($coupon, $badges, $primary, $counts, $prices, $map, $discounts, $mtypes, $memCategories);
+        $data = computePurchaseTotals($coupon, $badges, $primary, $counts, $prices, $map, $discounts, $mtypes, $memCategories, $hasTax);
 
         $maxMbrDiscounts = $data['origMaxMbrDiscounts'];
         $apply_discount = $data['applyDiscount'];
         $preDiscount = $data['preDiscount'];
         $total = $data['total'];
         $paid = $data['paid'];
+        $preTax = $data['pretax'];
         $totalDiscount = $data['totalDiscount'];
+        if ($newPlan == 1) {
+            $checkAmount = round($preTax + $planRec['taxAmt'] - ($paid + $deferredAmount), 2);
+        } else {
+            $checkAmount = round($total - ($paid + $deferredAmount), 2);
+        }
 
-        if ($amount != ($total - ($paid + $deferredAmount))) {
-            error_log('bad total: post=' . $amount . ', calc=' . $total);
+        if ($amount != $checkAmount) {
+            error_log('bad total: post=' . $amount . ', calc=' . $checkAmount);
             ajaxSuccess(array ('status' => 'error', 'message' => 'Unable to process, bad total sent to Server'));
             exit();
         }
@@ -343,7 +356,6 @@ EOS;
             ajaxSuccess(array ('status' => 'error', 'message' => 'Order not built'));
             exit();
         }
-        $response['rtn'] = $rtn;
 
         // update the transaction with the order id
         $taxes = $rtn['taxes'];
@@ -362,10 +374,60 @@ EOS;
         $valArray[] = $transId;
 
         $numUpd = dbSafeCmd($upT, $typeStr, $valArray);
+
+        // need to update all the regs with their total taxes
+        $currency = cc_getCurrency();
+        $currencyMultiplier = get_currencyMultiplier($currency);
+        $uR = <<<EOS
+UPDATE reg
+SET totalTax = ?, netPrice = ?
+WHERE id = ?;
+EOS;
+        for ($index = 0; $index < count($results['badges']); $index++) {
+            $badge = $results['badges'][$index];
+            $item = $rtn['items'][$index];
+            // stripe vs square stuff
+            $netPrice = $badge['price'];
+            $totalTax = 0;
+            if ($ccType == 'square') {
+                if ($newPlan == 1) {
+                    // due to the square issues with creating a tax defered item, need to find all the matching items and fix up total tax in the badge.
+                    // need to loop over all rtn items and find the matching index of the taxes for the regid
+                    $regId = $badge['regId'];
+                    for ($i = 0; $i < count($rtn['items']); $i++) {
+                        $item = $rtn['items'][$i];
+                        if ($item['metadata']['regId'] == $regId) {
+                            if (str_contains($item['uid'], '-tax')) {
+                                $totalTax += round($item['base_price_money']['amount']/ $currencyMultiplier, 2);
+                            } else {
+                                $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
+                            }
+                        }
+                    }
+                    $totalTax = round($totalTax, 2);
+                } else {
+                    $totalTax = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
+                    $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
+                }
+            } else if ($ccType == 'stripe') {
+                $totalTax  = round($item['tax']['total_tax_amount']/ $currencyMultiplier, 2);
+                $netPrice = round($item['unit_cost'] / $currencyMultiplier, 2);
+            } else {
+               // ccType = test
+                $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
+                $netPrice = round($item['basePriceMoney'] / $currencyMultiplier, 2);
+
+            }
+            $regId = $badge['regId'];
+            $numUpd = dbSafeCmd($uR, 'ddi', array ($totalTax, $netPrice, $regId));
+            // now add those fields to the returning array of badges
+            $rtn['results']['badges'][$index]['totalTax'] = $totalTax;
+            $rtn['results']['badges'][$index]['netPrice'] = $netPrice;
+        }
     } else {
         $rtn = array ();
     }
-
+    $response['rtn'] = $rtn;
 //$tnx_record = $rtn['tnx'];
     $response['status'] = 'success';
     labeled_logWrite('c/portalOrder-return', array ('con' => $condata['name'], 'trans' => $transId, 'ccrtn' => $rtn));

@@ -209,13 +209,14 @@ class ConfigEditor {
                 html += ' onchange="configEditor.changed(' + "'" + name + "'" + ');">';
                 break;
 
+            case 'q': // string
             case 's': // string
             case 'r': // relative path name
             case 'a': // absolute path name
             case 'h': // URI (http/https/mailto
                 max = modifier != '' ?  Number(modifier) : 256;
                 size = max > 75 ? 80 : (max + 5);
-                html = '<input type=text placeholder="' + param.placeholder + '" ' + id + ' value="' + value + '"' +
+                html = '<input type=text placeholder="' + param.placeholder + '" ' + id + ' value="' + value.replaceAll('"','&quot;') + '"' +
                     ' size="' + size + '" maxlength="' + max + '" onchange="configEditor.changed(' + "'" + name + "'" + ');"> (Max Length: ' + max + ')';
                 break;
             case 't': // textarea
@@ -256,7 +257,7 @@ class ConfigEditor {
                 break;
 
             default: // who knows
-                html = '<input type=text placeholder="' + param.placeholder + '" ' + id + ' value="' + value +
+                html = '<input type=text placeholder="' + param.placeholder + '" ' + id + ' value="' + value.replaceAll('"','&quot;') +
                     '" size="80" onchange="configEditor.changed(' + "'" + name + "'" + ');"/>';
         }
         return html;
@@ -399,7 +400,8 @@ class ConfigEditor {
                 }
                 break;
 
-            case 's': // string
+            case 's': // string - no escape
+            case 'q': // string - escape &#quot;
                 if (value.length > Number(modifier)) {
                     errmsg = "is too long";
                 }
@@ -514,9 +516,12 @@ class ConfigEditor {
                 if (initial === undefined)
                     initial = '';
 
-
+                let param = this.#control[section][paramName];
+                let value = this.#fieldList[name].value;
+                if (param.datatype.type == 'q')
+                    value = value.replaceAll('"', '&quot;');
                 let item = { fieldName: name, section: section, param: paramName,
-                    initial: initial, new: this.#fieldList[name].value };
+                    initial: initial, new: value };
                 changedItems[name] = item;
             }
         }

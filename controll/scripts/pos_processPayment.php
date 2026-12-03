@@ -40,7 +40,6 @@ $source = 'controll-mailinreg';
 $log = get_conf('log');
 $con = get_conf('con');
 $conid = $con['id'];
-$ini = get_conf('reg');
 $cc = get_conf('cc');
 if (array_key_exists('location_controllreg', $cc)) {
     $ccLocation = $cc['location_controllreg'];
@@ -99,10 +98,24 @@ if (is_array($new_payment)) {
     $amt = 0;
 }
 
-if (array_key_exists('preTaxAmt', $_POST))
-    $preTaxAmt = $_POST['preTaxAmt'];
+if (array_key_exists('cashRound', $_POST))
+    $cashAmountRounded = round($_POST['cashRound'], 2);
 else
-    $preTaxAmt = $_POST['totalAmtDue'];
+    $cashAmountRounded = 0;
+
+if (array_key_exists('netAmount', $_POST)) {
+    $netAmount = $_POST['netAmount'];
+    $totalAmtDue = $netAmount + $cashAmountRounded;
+} else {
+    $totalAmtDue = $_POST['totalAmtDue'];
+    $netAmount = $totalAmtDue - $cashAmountRounded;
+}
+
+if (array_key_exists('preTaxAmt', $_POST)) {
+    $preTaxAmt = $_POST['preTaxAmt'];
+} else {
+    $totalAmtDue = $_POST['totalAmtDue'];
+}
 
 if (array_key_exists('taxAmt', $_POST))
     $taxAmt = $_POST['taxAmt'];
@@ -114,10 +127,10 @@ if (array_key_exists('couponDiscount', $_POST))
 else
     $couponDiscount = 0;
 
-$offset = $amt - ($preTaxAmt + $taxAmt - ($couponDiscount + $discountAmt));
+$offset = $amt - ($netAmount + $taxAmt + $cashAmountRounded - ($couponDiscount + $discountAmt));
 if (abs($offset) > 0.008) {
-    error_log("Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
-    ajaxSuccess(array('error' => "Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset"));
+    error_log("Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
+    ajaxSuccess(array('error' => "Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset"));
     exit();
 }
 
@@ -217,6 +230,7 @@ if ($amt > 0) {
                 $rtn['amount'] = $amt;
                 $rtn['paymentType'] = 'discount';
                 $rtn['preTaxAmt'] = $preTaxAmt;
+                $rtn['netAmount'] = $netAmount;
                 $rtn['taxAmt'] = $taxAmt;
                 $rtn['paymentId'] = null;
                 $rtn['url'] = null;
@@ -243,6 +257,7 @@ if ($amt > 0) {
             $rtn['amount'] = $amt;
             $rtn['paymentType'] = 'credit';
             $rtn['preTaxAmt'] = $preTaxAmt;
+            $rtn['netAmount'] = $netAmount;
             $rtn['taxAmt'] = $taxAmt;
             $rtn['paymentId'] = null;
             $rtn['url'] = null;
@@ -286,6 +301,7 @@ if ($amt > 0) {
             'taxAmt' => $taxAmt,
             'taxes' => $taxes,
             'preTaxAmt' => $preTaxAmt,
+            'netAmount' => $netAmount,
             'total' => $paymentAmt,
             'orderId' => $orderId,
             'nonce' => $nonce,
@@ -295,6 +311,7 @@ if ($amt > 0) {
             'source' => $source,
             'change' => $change,
             'locationId' => $ccLocation,
+            'cashAmountRounded' => $cashAmountRounded,
         );
 
         //log requested badges
@@ -315,6 +332,7 @@ if ($amt > 0) {
     $approved_amt = $rtn['amount'];
     $type = $rtn['paymentType'];
     $preTaxAmt = $rtn['preTaxAmt'];
+    $netAmount = $rtn['netAmount'];
     $taxAmt = $rtn['taxAmt'];
     $paymentId = $rtn['paymentId'];
     $receiptUrl = $rtn['url'];
@@ -338,16 +356,16 @@ if ($amt > 0) {
 
     // now add the payment and process to which rows it applies
     $insPmtSQL = <<<EOS
-INSERT INTO payments(transid, type, category, description, source, pretax, tax, amount, time, cc_approval_code, cashier, 
+INSERT INTO payments(transid, type, category, description, source, pretax, tax, amount, netAmount, time, cc_approval_code, cashier, 
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId)
-VALUES (?,?,?,?,'cashier',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?,?,?,?,'cashier',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 EOS;
-    $typestr = 'isssdddsissssssiss';
+    $typestr = 'isssddddsissssssiss';
 
     // coupon payment if it exist
     if ($couponPayment != null) {
-        $paramarray = array ($master_tid, 'coupon', $category, $couponPayment['desc'], $couponPayment['amt'], 0, $couponPayment['amt'], null, $user_perid,
-            null, null, null, null, null, null, $user_perid, 'APPLIED', null);
+        $paramarray = array ($master_tid, 'coupon', $category, $couponPayment['desc'], $couponPayment['amt'], 0, $couponPayment['amt'],
+            $couponPayment['amt'], null, $user_perid, null, null, null, null, null, null, $user_perid, 'APPLIED', null);
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, $paramarray);
 
         if ($new_pid === false) {
@@ -357,8 +375,8 @@ EOS;
     }
 
     if ($drow != null) {
-        $paramarray = array ($master_tid, 'discount', $category, $drow['desc'], $drow['amt'], 0, $drow['amt'], null, $user_perid,
-            null, null, null, null, null, null, $user_perid, 'APPLIED', null);
+        $paramarray = array ($master_tid, 'discount', $category, $drow['desc'], $drow['amt'], 0, $drow['amt'], $drow['amt'], null,
+            $user_perid, null, null, null, null, null, null, $user_perid, 'APPLIED', null);
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, $paramarray);
 
         if ($new_pid === false) {
@@ -383,12 +401,12 @@ EOS;
 
 
         $insPmtSQL = <<<EOS
-INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, time, cc_approval_code, cashier, 
+INSERT INTO payments(transid, type,category, description, source, pretax,  tax, amount, netAmount, time, cc_approval_code, cashier, 
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId $taxFields)
-VALUES (?,?,?,?,'cashier',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
+VALUES (?,?,?,?,'cashier',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
 EOS;
-        $typestr = 'isssdddsissssssiss' . $taxStr;
-        $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $auth, $user_perid,
+        $typestr = 'isssddddsissssssiss' . $taxStr;
+        $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $netAmount, $auth, $user_perid,
             $last4, $nonceCode, $paymentId, $txTime, $receiptUrl, $receiptNumber, $user_perid, $status, $paymentId);
 
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, array_merge( $paramarray, $taxValues));
@@ -506,6 +524,25 @@ SET complete_date = NOW(), change_due = ?, orderId = ?
 WHERE id = ?;
 EOS;
     $completed = dbSafeCmd($updCompleteSQL, 'dsi', array($change, $orderId, $master_tid));
+}
+
+// now if worldcon, clear the wsfsNOM's for WSFS paid
+$worldcon = getConfValue('portal', 'worldcon', 0) == 1;
+if ($worldcon) {
+    $wsfs = getConfValue('portal', 'wsfsCategory', 'wsfs');
+    $wsfsNom = getConfValue('portal', 'wsfsnomCategory', 'wsfsNom');
+
+    // faster to clear everything as would have to walk every perid/newperid in the transaction
+    $wfQ = <<<EOS
+UPDATE reg rn
+JOIN memList mn ON rn.memId = mn.id
+JOIN reg rw ON (rn.perid IS NOT NULL AND rn.perid = rw.perid) OR (rn.perid IS NULL AND rn.newperid = rw.newperid)
+JOIN memList mw ON rw.memId = mw.id
+SET rn.status = 'cancelled'
+WHERE rn.status = 'paid' AND rw.status = 'paid' AND mn.memCategory = ? AND mw.memCategory = ?;
+EOS;
+
+    $canUpd = dbSafeCmd($wfQ, 'ss', array($wsfsNom, $wsfs));
 }
 
 $response['pay_amt'] = $new_payment['amt'];

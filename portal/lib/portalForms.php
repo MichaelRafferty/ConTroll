@@ -59,6 +59,7 @@ function draw_editPersonModal($source, $policies, $ageList, $ageByDate, $country
 
                         <div class='row'>
                             <div class="col-sm-12" id='epMessageDiv'></div>
+                            <div class="col-sm-12" id='epMessageDiv'></div>
                         </div>
                     </div>
                 </div>
@@ -76,11 +77,11 @@ function draw_editPersonModal($source, $policies, $ageList, $ageByDate, $country
 <?php
 }
 // drawVerifyInterestsBlock - non modal version of validate interests
-function drawVerifyInterestsBlock($interests) : void {
+function drawVerifyInterestsBlock($interests, $class='portal') : void {
 ?>
     <form id='editInterests' class='form-floating' onsubmit='return false;'>
         <?php
-        drawInterestList($interests);
+        drawInterestList($interests, false, $class);
         ?>
     </form>
 <?php
@@ -109,6 +110,13 @@ function drawChangeEmailModal() : void {
                             <div class='col-sm-auto'><label for="changeEmailNewEmailAddr">Enter the new email address:</label></div>
                             <div class='col-sm-auto'><input type='text' size='64' maxlength='254' id='changeEmailNewEmailAddr' name='newEmailAddr'></div>
                         </div>
+                        <div class='row'>
+                            <div class='col-sm-1'>&nbsp;</div>
+                        </div>
+                        <?php outputCustomText('main/changeEmail'); ?>
+                        <div class='row'>
+                            <div class='col-sm-12' id='ceMessageDiv'></div>
+                        </div>
                         <div class='row mt-2' id='changeEmailVerifyMe' hidden>
                             <div class='col-sm-auto'>This is an email address you manage, do you wish to change to this same email address?</div>
                             <div class='col-sm-auto'>
@@ -116,10 +124,15 @@ function drawChangeEmailModal() : void {
                                 address</button>
                             </div>
                         </div>
-                        <div class="row"><div class="col-sm-1">&nbsp;</div></div>
-                        <?php outputCustomText('main/changeEmail');?>
-                        <div class='row'>
-                            <div class='col-sm-12' id='ceMessageDiv'></div>
+                        <div class='row mt-2'>
+                            <div class='col-sm-auto' id="changeEmailAskAddMsg"></div>
+                        </div>
+                        <div class="row mt-2" id='changeEmailAskAdd' hidden>
+                            <div class='col-sm-auto'>
+                                <button class='btn btn-sm btn-primary' type='button' onclick='portal.addIdentity(1);'>
+                                    Yes, start the process to add a new email identity.
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -293,14 +306,17 @@ function drawPersonTab($personId, $personType, $person, $conid, $ageList, $membe
         error_log("Mismatch between $personId and $personType:" . $person['id'] . ', ' . $person['personType']);
     }
 
+    $banned = $person['banned'];
+    $deceased = $person['deceased'];
     $badgename = $person['badgename'];
     $fn = '';
     if ($person['first_name'] != '') {
-        $fn = $person['first_name'] . "'s ";
+        $fn = $person['first_name'];
     }
     else if ($person['last_name'] != '') {
-        $fn = $person['last_name'] . "'s ";
+        $fn = $person['last_name'];
     }
+    $fns = $fn . ($fn != '' ? "'s" : '');
     if (array_key_exists('missingPolicies', $person) && $person['missingPolicies'] == 0) {
         $profileClass = 'btn-primary';
     } else {
@@ -309,6 +325,15 @@ function drawPersonTab($personId, $personType, $person, $conid, $ageList, $membe
     if ($person['currentAgeType'] == null || $person['currentAgeType'] == '' ||
             ($person['currentAgeConId'] != $conid && $ageList[$person['currentAgeType']]['verify'] == 'Y'))
         $profileClass .= ' need-age';
+    else  if ($person['currentAgeType'] != null && $person['currentAgeType'] != '') {
+        if (!array_key_exists('emergencyContact', $person) || $person['emergencyContact'] == null || $person['emergencyContact'] == '') {
+            $age = $person['currentAgeType'];
+            $ecReq = $ageList[$age]['emergencyContactReq'];
+            if ($ecReq == 'Y')
+                $profileClass .= ' need-age';
+        }
+        // check if age requires emergency contact and its empty
+    }
 
     $personArgs = json_encode(array('id' => $person['id'] , 'type' => $person['personType'], 'fullName' => $person['fullName'],
                                 'first_name' => $person['first_name'], 'last_name' => $person['last_name'],
@@ -319,7 +344,7 @@ function drawPersonTab($personId, $personType, $person, $conid, $ageList, $membe
     $personType = $person['personType'];
     $fullName = $person['fullName'];
     $ageType = $person['currentAgeType'];
-    $ageLabel = $ageType == '' ? 'unknown' : ($ageList[$ageType]['shortname'] . ' [' . $ageList[$ageType]['label'] . ']');
+    $ageLabel = $ageType == '' ? '<i>Not Yet Entered</i>' : ($ageList[$ageType]['shortname'] . ' [' . $ageList[$ageType]['label'] . ']');
     $legalName = $person['legalName'];
     $pronouns = $person['pronouns'];
     $fullAddress = $person['address'];
@@ -327,6 +352,10 @@ function drawPersonTab($personId, $personType, $person, $conid, $ageList, $membe
         $fullAddress .= '<br/>' . $person['addr_2'];
     $fullAddress .= '<br/>' . $person['city'] . ', ' . $person['state'] . ' ' . $person['zip'];
     $country = $person['country'];
+    if (array_key_exists('emergencyContact', $person) && $person['emergencyContact'] != null)
+        $emergencyContact = str_replace("\n", "<br/>\n", $person['emergencyContact']);
+    else
+        $emergencyContact = '';
     $phone = $person['phone'];
     $email = $person['email_addr'];
     $label = $personType ==  'p' ? 'Membership Number' : 'Temp Membership Number';
@@ -342,15 +371,29 @@ function drawPersonTab($personId, $personType, $person, $conid, $ageList, $membe
     }
 
     $mpbId = 'mpBtn' . $personType . $id;
+    if ($deceased == "Y" || $banned == "Y") {
+        $regadminemail = getConfValue('con', 'regadminemail');
+        echo <<<EOS
+    <div class="row mt-1 mb-2">
+        <div class="col-sm-12">
+             <span class="h3 need">There is an issue with this account, please contact registration at $regadminemail for assistance.</span>
+        </div>
+    </div>
+EOS;
+        $buttonDisable = 'disabled';
+        $mpbDisabled = 'disabled';
+    } else {
+        $buttonDisable = '';
+    }
     echo <<<EOS
     <div class="row mt-1">
         <div class="col-sm-2">
-            <button class='btn btn-sm $mpbColor p-1 h-100 w-100' id="$mpbId" onclick="portal.addMembership($id, '$personType');"$mpbDisabled>
+            <button class='btn btn-sm $mpbColor p-1 h-100 w-100' id="$mpbId" onclick="portal.addMembership($id, '$personType');" $mpbDisabled>
             Add Items to Cart$mpbSuffix
             </button>
         </div>
         <div class="col-sm-auto">
-            <span class="h2">$fn Purchases</span>
+            <span class="h2">$fns Purchases</span>
         </div>
     </div>        
 EOS;
@@ -473,30 +516,39 @@ EOS;
 $hr
 <div class="row mt-1">
     <div class="col-sm-2">
-        <button class='btn btn-sm $profileClass p-1' data-id="$id" data-type="$personType" onclick="portal.editPerson($id, '$personType');">
-            Edit $fn Profile
+        <button class='btn btn-sm $profileClass p-1' data-id="$id" data-type="$personType" onclick="portal.editPerson($id, '$personType');" $buttonDisable>
+            Edit $fns Profile
         </button>
     </div>
     <div class="col-sm-auto">
         <span class="h4">Age category of $fullName as of $ageByDate: $ageLabel</span>
     </div>
 </div>
+<div class="row mt-1">
+    <div class="col-sm-2">
+EOS;
+    if (!array_key_exists('this-user', $person))
+        echo <<<EOS
+        <button class='btn btn-sm btn-secondary mt-2 p-1' onclick="portal.disassociate('$fn', $id, '$personType');">
+            Unmanage $fn
+        </button>
 EOS;
     if ($privacyLink != '' && $privacyText == '')
         $privacyText = 'See our privacy policy for how we use and share information';
     if ($privacyLink != '') {
         echo <<<EOS
-<div class="row mt-1">
-    <div class="col-sm-2"></div>
+    </div>
     <div class="col-sm-10">
             (<a href="$privacyLink" target="_blank">$privacyText</a>).
     </div>
-</div>
 EOS;
+    } else {
+        echo "\t</div>\n";
     }
 
 // draw non editable profile
     echo <<<EOS
+</div>
 <div class='row mt-2'>
     <div class="col-sm-2">$label:</div>
     <div class="col-sm-auto"><b>$id</b></div>
@@ -530,9 +582,13 @@ EOS;
     <div class="col-sm-auto"><b>$phone</b></div>
 </div>
 <div class='row'>
+    <div class="col-sm-2">Emergency Contact:</div>
+    <div class="col-sm-auto"><b>$emergencyContact</b></div>
+</div>
+<div class='row'>
     <div class="col-sm-2">
-        <button class='btn btn-sm $profileClass p-1' data-id="$id" data-type="$personType" onclick="portal.changeEmail('$personArgs');">  
-            Change $fn Email
+        <button class='btn btn-sm $profileClass p-1' data-id="$id" data-type="$personType" onclick="portal.changeEmail('$personArgs');" $buttonDisable>  
+            Change $fns Email
         </button>
     </div>
     <div class="col-sm-auto"><b>$email</b></div>
@@ -556,7 +612,7 @@ EOS;
 $hr
 <div class='row mt-1'>
     <div class="col-sm-2">
-        <button class='btn btn-sm, btn-primary p-1' onclick="portal.editInterests($id, '$personType');">Edit $fn Interests</button>
+        <button class='btn btn-sm, btn-primary p-1' onclick="portal.editInterests($id, '$personType');" $buttonDisable>Edit $fns Interests</button>
     </div>
     <div class="col-sm-auto"><span class="h3">Additional Interests or Needs</span></div>
 </div>
@@ -631,7 +687,19 @@ function draw_PaymentDueModal() : void {
                     <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
                 </div>
                 <div class='modal-body' style='padding: 4px; background-color: lightcyan;'>
+                    <div class="container-fluid">
+                        <div class='row'>
+                            <div class='col-sm-12'>
+                                <?php outputCustomText('paymentDue/before'); ?>
+                            </div>
+                        </div>
+                    </div>
                     <div class='container-fluid' id="paymentDueBody">
+                    </div>
+                    <div class='row'>
+                        <div class='col-sm-12'>
+                            <?php outputCustomText('paymentDue/after'); ?>
+                        </div>
                     </div>
                     <div class='container-fluid'>
                         <div class='row'>
@@ -748,21 +816,27 @@ function drawPaymentPlans($person, $paymentPlans, $activeOnly = false) : void {
         if ($activeOnly) {
             if ($payorPlan['status'] != 'active')
                 continue;
-            $onclick = "paymentPlans.payPlan($id);";
-        } else {
-            $onclick = "paymentHistory.gotoPayment();";
         }
 
         $data = computeNextPaymentDue($payorPlan, $plans, $dolfmt, $currency);
         $nextPayDue = $data['nextPayDue'];
         $minAmt = $data['minAmt'];
+        $minAmtNum = $data['minAmtNum'];
+        $balanceDueNum = $data['balanceDueNum'];
+        $nextPayTimestamp = $data['nextPayTimestamp'];
+
+        if ($activeOnly) {
+            $onclick = "paymentPlans.payPlan($id, $minAmtNum, $balanceDueNum);";
+        } else {
+            $onclick = "paymentHistory.gotoPayment();";
+        }
+
+
         $nextPayColor = '';
         if ($payorPlan['status'] == 'active') {
-            $nextPayTimestamp = $data['nextPayTimestamp'];
             if ($nextPayTimestamp < $now) { // past due
                 $nextPayColor = ' bg-danger text-white';
-                $col1 = "<button class='btn btn-sm btn-danger pt-0 pb-0' onclick='paymentPlans.payPlan($id);'>Make Past Due Pmt</button>";
-                $minAmt = $data['minAmt'];
+                $col1 = "<button class='btn btn-sm btn-danger pt-0 pb-0' onclick='$onclick'>Make Past Due Pmt</button>";
             } else if ($nextPayTimestamp < $now + 7 * 24 * 3600) { // are we within 7 days of a payment
                 $nextPayColor = ' bg-warning';
                 $col1 = "<button class='btn btn-sm btn-primary pt-0 pb-0' onclick='$onclick'>Make Pmt</button>";
@@ -796,7 +870,7 @@ function drawPaymentPlans($person, $paymentPlans, $activeOnly = false) : void {
 }
 
 // draw_receiptModal - modal to display a receipt
-function draw_recieptModal() : void {
+function draw_recieptModal($class = 'portal') : void {
 ?>
     <div id='portalReceipt' class='modal modal-xl fade' tabindex='-1' aria-labelledby='Registration Portal Receipt' aria-hidden='true' style='--bs-modal-width:
     80%;'>
@@ -815,7 +889,7 @@ function draw_recieptModal() : void {
             </div>
             <div class='modal-footer'>
                 <button class='btn btn-sm btn-secondary' data-bs-dismiss='modal'>Close</button>
-                <button class='btn btn-sm btn-primary' id='portalEmailReceipt' onclick='portal.emailReceipt("payor")'>Email Receipt</button>
+                <button class='btn btn-sm btn-primary' id='portalEmailReceipt' onclick='<?php echo $class ?>.emailReceipt("payor")'>Email Receipt</button>
             </div>
         </div>
     </div>

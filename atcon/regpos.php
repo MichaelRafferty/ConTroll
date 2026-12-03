@@ -74,6 +74,8 @@ if ($policies != null) {
 }
 $useUSPS = false;
 $currency = getConfValue('con', 'currency', 'USD');
+$cashRounding = getConfValue('con', 'cashRounding', 1);
+
 $locale = getLocale();
 $config_vars = array();
 $config_vars['label'] = $con['label'];
@@ -87,9 +89,24 @@ $config_vars['cashier'] = $method == 'cashier' ? 1 : 0;
 $config_vars['cashierAllowed'] = check_atcon('cashier', $conid) ? 1 : 0;
 $config_vars['multiOneDay'] = $multiOneDay;
 $config_vars['posType'] = 'a';
-$config_vars['creditoffline'] = getConfValue('atcon', 'creditoffline', 1);
-$config_vars['creditonline'] = getConfValue('atcon', 'creditonline', 0);
 $config_vars['creditProcessor'] = getConfValue('cc','type', 'none');
+$config_vars['creditoffline'] = getConfValue('atcon', 'creditoffline', 1);
+if (isSessionVar('terminal'))
+    $config_vars['terminal'] = getSessionVar('terminal')['name'] != 'None' ? 1 : 0;
+else
+    $config_vars['terminal'] = 0;
+if (isSessionVar('receiptPrinter'))
+    $config_vars['receipt'] = getSessionVar('receiptPrinter')['name'] != 'None' ? 1 : 0;
+else
+    $config_vars['receipt'] = 0;
+if (isSessionVar('genericPrinter'))
+    $config_vars['generic'] = getSessionVar('genericPrinter')['name'] != 'None' ? 1 : 0;
+else
+    $config_vars['generic'] = 0;
+if ($config_vars['creditProcessor'] != 'stripe' || $config_vars['terminal'] == 0)
+    $config_vars['creditonline'] = getConfValue('atcon', 'creditonline', 0);
+else
+    $config_vars['creditonline'] = 0;
 $config_vars['allowedCCBrands'] = explode(',', getConfValue('cc', 'allowedCCBrands', ''));
 if (isset($_GET['tid'])) {
     $config_vars['autoloadTID'] = $_GET['tid'];
@@ -99,6 +116,7 @@ $config_vars['source'] = 'regpos';
 $config_vars['taxRates'] = getTaxRates();
 $config_vars['locale'] = $locale;
 $config_vars['currency'] = $currency;
+$config_vars['cashRounding'] = $cashRounding;
 load_cc_procs();
 $config_vars['ccCurrency'] = cc_getCurrency();
 $config_vars['currencyMultiplier'] = get_currencyMultiplier($currency);
@@ -107,6 +125,7 @@ $countryOptions = loadCountryOptions($defaultCountry);
 $config_vars['defaultCountry'] = $defaultCountry;
 $config_vars['showCartDescription'] = getConfValue('atcon', 'showCartDescription', 0);
 $config_vars['showCartDate'] = 0;
+$config_vars['cctype'] = getConfValue('cc', 'type', 'test');
 $useUSPS = false;
 // compute the placeholder value
 $searchTransactionId = getConfValue('atcon', 'searchTransactionId', 2);
@@ -224,7 +243,7 @@ if ($config_vars['creditonline'] == 1) {
                                 <input type='hidden' name='perinfo-perid' id='perinfo-perid'/>
                                 <input type='hidden' name='membership-index' id='membership-index'/>
                                 <?php
-                                    drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, 'registration', false, true, $ageByDate,
+                                    drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, '', false, true, $ageByDate,
                                             array(), $ageListIdx, 200, true, '', false, true, null, null);
                                 ?>
                                 <div class="row">

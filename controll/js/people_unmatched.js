@@ -46,6 +46,7 @@ class Unmatched {
     #matchEmail = null;
     #matchAge = null;
     #matchPhone = null;
+    #matchEmergencyContact = null;
     #matchPolicies = null;
     #matchFlags = null;
     #matchManager = null;
@@ -60,6 +61,7 @@ class Unmatched {
     #newEmail = null;
     #newAge = null;
     #newPhone = null;
+    #newEmergencyContact = null;
     #newPolicies = null;
     #newFlags = null;
     #newManager = null;
@@ -81,6 +83,7 @@ class Unmatched {
     #age = null;
     #emailAddr = null;
     #phone = null;
+    #emergencyContact = null;
     #policiesDiv = null;
     #managerDiv = null;
     #active = null;
@@ -123,6 +126,7 @@ class Unmatched {
             this.#matchEmail = document.getElementById('matchEmail');
             this.#matchAge = document.getElementById('matchAge');
             this.#matchPhone = document.getElementById('matchPhone');
+            this.#matchEmergencyContact = document.getElementById('matchEmergencyContact');
             this.#matchPolicies = document.getElementById('matchPolicies');
             this.#matchFlags = document.getElementById('matchFlags');
             this.#matchManager = document.getElementById('matchManager');
@@ -136,6 +140,7 @@ class Unmatched {
             this.#newEmail = document.getElementById('newEmail');
             this.#newAge = document.getElementById('newAge');
             this.#newPhone = document.getElementById('newPhone');
+            this.#newEmergencyContact = document.getElementById('newEmergencyContact');
             this.#newPolicies = document.getElementById('newPolicies');
             this.#newFlags = document.getElementById('newFlags');
             this.#newManager = document.getElementById('newManager');
@@ -157,6 +162,7 @@ class Unmatched {
             this.#emailAddr = document.getElementById('emailAddr');
             this.#age = document.getElementById('age');
             this.#phone = document.getElementById('phone');
+            this.#emergencyContact = document.getElementById('emergencyContact');
             this.#policiesDiv = document.getElementById('policiesDiv');
             this.#managerDiv = document.getElementById('managerDiv');
             this.#active = document.getElementById('active');
@@ -198,17 +204,25 @@ class Unmatched {
     }
 
     // called on open of the unmatched window
-    open(msg = null) {
+    open(msg = null, newperid = null, newmgr = null) {
         let _this = this;
         let script = "scripts/people_getUnmatched.php";
         let postdata = {
             ajax_request_action: 'unmatched',
         };
-        let search = document.getElementById('unmatched_pattern');
-        if (search) {
-            let searchPattern = search.value;
-            if (searchPattern != '')
-                postdata.searchPattern = searchPattern;
+        if (newperid != null && newperid > 0) {
+            postdata.searchPattern = newperid;
+            if (newmgr != null && newmgr > 0) {
+                postdata.managerPattern = newmgr;
+                config.newmgr = null;
+            }
+        } else {
+            let search = document.getElementById('unmatched_pattern');
+            if (search) {
+                let searchPattern = search.value;
+                if (searchPattern != '')
+                    postdata.searchPattern = searchPattern;
+            }
         }
         clear_message();
         clearError();
@@ -298,6 +312,7 @@ class Unmatched {
                 {field: 'badge_name', visible: false,},
                 {field: 'badgeNameL2', visible: false,},
                 {field: 'pronouns', visible: false,},
+                {field: 'emergencyContact', visible: false,},
                 {field: 'active', visible: false,},
                 {field: 'banned', visible: false,},
             ],
@@ -305,6 +320,22 @@ class Unmatched {
 
         if (msg)
             show_message(msg, 'success');
+        if (config.hasOwnProperty('newperid')) {
+            let newperid = config.newperid;
+            config.newperid = null;
+            let newmgr = -99999;
+            if (config.hasOwnProperty('newmgr'))  {
+                newmgr = config.newmgr;
+                config.newmgr = null;
+            }
+            if (newmgr < 0 && newperid > 0) {
+                let _this = this;
+                setTimeout(() => {
+                    _this.matchPerson(newperid);
+                    config.perid = null;
+                }, 600);
+            }
+        }
     }
 
     // table related functions
@@ -473,6 +504,7 @@ class Unmatched {
                 {field: 'badge_name', visible: false,},
                 {field: 'badgeNameL2', visible: false,},
                 {field: 'pronouns', visible: false,},
+                {field: 'emergencyContact', visible: false,},
                 {field: 'active', visible: false,},
                 {field: 'banned', visible: false,},
                 {field: 'managerId', visible: false,},
@@ -513,6 +545,7 @@ class Unmatched {
                 {field: 'badge_name', visible: false,},
                 {field: 'badgeNameL2', visible: false,},
                 {field: 'pronouns', visible: false,},
+                {field: 'emergencyContact', visible: false,},
                 {field: 'active', visible: false,},
                 {field: 'banned', visible: false,},
                 {field: 'banned', visible: false,},
@@ -556,6 +589,7 @@ class Unmatched {
                 {field: 'badge_name', visible: false,},
                 {field: 'badgeNameL2', visible: false,},
                 {field: 'pronouns', visible: false,},
+                {field: 'emergencyContact', visible: false,},
                 {field: 'active', visible: false,},
                 {field: 'banned', visible: false,},
                 {field: 'banned', visible: false,},
@@ -635,6 +669,7 @@ class Unmatched {
             this.#matchEmail.innerHTML = this.#matchPerson.email_addr;
             this.#matchAge.innerHTML = this.#matchPerson.currentAgeType;
             this.#matchPhone.innerHTML = this.#matchPerson.phone;
+            this.#emergencyContact.innerHTML = this.#matchPerson.emergencyContact;
             this.#matchFlags.innerHTML = 'Active: ' + this.#matchPerson.active + ',&emsp;Banned: ' + this.#matchPerson.banned +
                 '<br/>Deceased: ' + this.#matchPerson.deceased + ',&emsp;Former GoH: ' + this.#matchPerson.formerGoH;
             if (this.#matchPerson.managerId) {
@@ -664,6 +699,7 @@ class Unmatched {
         this.#newEmail.innerHTML = this.#newperson.email_addr;
         this.#newAge.innerHTML = this.#newperson.currentAgeType;
         this.#newPhone.innerHTML = this.#newperson.phone;
+        this.#newEmergencyContact.innerHTML = this.#newperson.emergencyContact;
         this.#newFlags.innerHTML = 'Active: ' + this.#newperson.active + ',&emsp;Banned: ' + this.#newperson.banned;
         if (this.#newperson.managerId) {
             this.#newManager.innerHTML = this.#newperson.manager + ' (' + this.#newperson.managerId + ')';
@@ -694,6 +730,7 @@ class Unmatched {
         this.#emailAddr.value = this.#newperson.email_addr;
         this.#age.value = this.#newperson.currentAgeType;
         this.#phone.value = this.#newperson.phone;
+        this.#emergencyContact.value = this.#newperson.emergencyContact;
         this.#active.value = this.#newperson.active == 'N' ? 'N' : 'Y';  // default to Y
         this.#banned.value = this.#newperson.banned == 'Y' ? 'Y' : 'N';  // default to N
         for (policy in this.#newpersonPolicies) {
@@ -713,6 +750,7 @@ class Unmatched {
             this.#matchEmail.style.backgroundColor = this.#newperson.email_addr != this.#matchPerson.email_addr ? diffcolor : '';
             this.#matchAge.style.backgroundColor = this.#newperson.currentAgeType != this.#matchPerson.currentAgeType ? diffcolor : '';
             this.#matchPhone.style.backgroundColor = this.#newperson.phone != this.#matchPerson.phone ? diffcolor : '';
+            this.#emergencyContact.style.backgroundColor = this.#newperson.emergencyCotact != this.#matchPerson.emergencyContact ? diffcolor : '';
             this.#matchPolicies.style.backgroundColor = this.#newperson.policies != this.#matchPerson.policies ? diffcolor : '';
             this.#matchFlags.style.backgroundColor = this.#newperson.flags != this.#matchPerson.flags ? diffcolor : '';
             this.#matchManager.style.backgroundColor = this.#newperson.manager != this.#matchPerson.manager ? diffcolor : '';
@@ -756,6 +794,7 @@ class Unmatched {
             emailAddr: this.#emailAddr.value,
             age: this.#age.value == '' ? null : this.#age.value,
             phone: this.#phone.value,
+            emergencyContact: this.#emergencyContact.value,
             active: this.#active.value,
             banned: this.#banned.value,
             deceased: this.#deceased.value,
@@ -794,9 +833,9 @@ class Unmatched {
             error: function (jqXHR, textStatus, errorThrown) {
                 showError("ERROR in " + script + ": " + textStatus, jqXHR);
                 show_message("ERROR in " + script + ": " + jqXHR.responseText, 'error', 'result_message_candidate');
-                this.#updateExisting.disabled = priorUpdateExistingDisabled;
-                this.#createNew.disabled = priorCreateNewDisabled;
-                this.#deleteNew.disabled = priorDeleteNewDisabled;
+                _this.#updateExisting.disabled = priorUpdateExistingDisabled;
+                _this.#createNew.disabled = priorCreateNewDisabled;
+                _this.#deleteNew.disabled = priorDeleteNewDisabled;
                 return false;
             }
         });
@@ -826,7 +865,7 @@ class Unmatched {
 
     // draw the manager central editblock from the match and new person
     drawManager(type, manager, managerId) {
-        manager = (managerId == undefined || managerId == null) ? '<i>Not Manged</i>' : (manager + ' (' + managerId + ')');
+        manager = (managerId == undefined || managerId == null) ? '<i>Not Managed</i>' : (manager + ' (' + managerId + ')');
 
         let nManagerId = null;
         let pManagerId = null;
@@ -1017,6 +1056,14 @@ class Unmatched {
                 this.#phone.value = this.#newperson.phone;
                 break;
 
+            case 'matchEmergencyContact':
+                this.#emergencyContact.value = this.#matchPerson.emergencyContact;
+                break;
+
+            case 'newEmergencyContact':
+                this.#emergencyContact.value = this.#newperson.emergencyContact;
+                break;
+
             case 'newPolicies':
                 for (policy in this.#newpersonPolicies) {
                     document.getElementById('p_' + policy).checked = this.#newpersonPolicies[policy] == 'Y';
@@ -1074,6 +1121,7 @@ class Unmatched {
                 this.#emailAddr.value = this.#matchPerson.email_addr;
                 this.#age.value = this.#matchPerson.currentAgeType;
                 this.#phone.value = this.#matchPerson.phone;
+                this.#emergencyContact.value = this.#matchPerson.emergencyContact;
                 mpol = null;
                 if (this.#matchType == 'p')
                     mpol = this.#matchpeoplePolicies[this.#matchPerson.id];

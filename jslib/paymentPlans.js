@@ -6,6 +6,9 @@ class PaymentPlans {
     // payment plan rules
     #paymentPlan = null;
     #matchingPlans = {};
+    #hasTaxes = false;
+    #taxAmt = 0;
+    #reduction = 0;
 
     // account holder payment plan items
     #payorPlan = null;
@@ -56,6 +59,15 @@ class PaymentPlans {
         }
     }
 
+    // get functions
+    getTaxAmt() {
+        return this.#taxAmt;
+    }
+
+    getReduction() {
+        return this.#reduction;
+    }
+
     // plansEligible: for which plans is a current cart eligible
     plansEligible(purchased = null, space = null) {
         let nonPlanAmt;
@@ -67,7 +79,51 @@ class PaymentPlans {
             return false;
 
         let matched = 0;
-        // how much is owed by the right type:
+        this.#hasTaxes = false;
+        this.#taxAmt = 0;
+        this.#reduction = 0;
+
+        if (purchased != null && purchased.length > 0) {
+            // loop over purchased setting netAmount for the later calculation
+            for (let mrow in purchased) {
+                let mem = purchased[mrow];
+                if (mem.status != 'unpaid') // can't add anything without a balance due to a plan, and plan is already covered in a different plan
+                    continue;
+                let taxType = mem.taxable == 'N' ? 'nontaxMem' : 'taxableMem';
+                let amount = Number(mem.price) - Number(mem.paid);
+                let reduction = 0;
+                if (config.inclusiveTax == 1 && amount > 0) {
+                    for (let trow in config.taxRates) {
+                        let rate = config.taxRates[trow];
+                        if (rate.taxType == 'E' || rate.rate == 0)
+                            continue;
+                        if (rate.taxItems[taxType].taxable == 'N')
+                            continue;
+
+                        let ded = (amount - (amount / (1 + (rate.rate/100))));
+
+                        reduction += Math.round(ded * 100) / 100;
+                    }
+                }
+                purchased[mrow].netAmount = Math.round((amount - reduction) * 100) / 100;
+                this.#reduction += reduction;
+
+                // now compute the tax for this item
+                let tax = 0;
+                for (let trow in config.taxRates) {
+                    let rate = config.taxRates[trow];
+                    if (rate.taxItems[taxType].taxable == 'Y') {
+                        tax += Math.round(purchased[mrow].netAmount * rate.rate) / 100;
+                    }
+                }
+                purchased[mrow].taxes = Math.round((tax) * 100) / 100;
+                this.#taxAmt += purchased[mrow].taxes;
+            }
+            this.#taxAmt = Math.round((this.#taxAmt) * 100) / 100;
+            this.#reduction = Math.round((this.#reduction) * 100) / 100;
+            if (this.#taxAmt > 0)
+                this.#hasTaxes = true;
+        }
 
         for (let prow in keys) {
             let plan = paymentPlanList[keys[prow]];
@@ -99,14 +155,11 @@ class PaymentPlans {
                             eligible = false;
                     }
 
-                    if (mem.taxable != 'N')
-                        eligible = false;
-
                     // ignore coupon discount, it's handled later in the calc
                     if (eligible) {
-                        planAmt += Number(mem.price) - Number(mem.paid);
+                        planAmt += mem.netAmount;
                     } else {
-                        nonPlanAmt += Number(mem.price) - Number(mem.paid);
+                        nonPlanAmt += mem.netAmount;
                         notInPlanItems += '<br/>' + mem.fullName + ', ' + mem.label + ', ' +
                             this.#currencyFmt.format((Number(mem.price) - (Number(mem.paid) + Number(mem.couponDiscount))).toFixed(2));
                     }
@@ -143,7 +196,7 @@ class PaymentPlans {
             if ((downPayment + Number(plan.minPayment)) >= planAmt) // not eligible for plan
                 continue;
 
-            let dueToday = nonPlanAmt + downPayment;
+            let dueToday = nonPlanAmt + downPayment + this.#taxAmt;
             let balanceDue = planAmt - downPayment;
 
             // compute maximum number of payments allowd
@@ -194,7 +247,7 @@ class PaymentPlans {
             this.#matchingPlans[plan.id] = {
                 id: plan.id, plan: plan,
                 planAmt: planAmt, nonPlanAmt: nonPlanAmt, downPayment: downPayment, dueToday: dueToday, maxPayments: maxPayments, daysBetween: daysBetween,
-                balanceDue: balanceDue, paymentAmt: paymentAmt, finalPaymentAmt: finalPaymentAmt, numPayments: numPayments,
+                balanceDue: balanceDue, paymentAmt: paymentAmt, finalPaymentAmt: finalPaymentAmt, numPayments: numPayments, taxAmt: this.#taxAmt,
                 notInPlanItems: notInPlanItems != '' ?  'Not in Plan:' + notInPlanItems : '',
             }
             matched++;
@@ -229,13 +282,15 @@ class PaymentPlans {
         if (keys.length == 0)
             return '';
 
+        let taxStr = this.#hasTaxes ? ' Including Taxes' : '';
+
         let html = '<div class="row mt-2"><div class="col-sm-12"><b>Payment Plans Available:</b></div>' + `
     <div class="row">
         <div class="col-sm-2"></div>
         <div class="col-sm-1" style='text-align: right;'><b>Non Plan Amount</b></div>
         <div class="col-sm-1" style='text-align: right;'><b>Plan Amount</b></div>
         <div class="col-sm-1" style='text-align: right;'><b>Minimum Down Payment</b></div>
-        <div class="col-sm-1" style='text-align: right;'><b>Due Today</b></div>
+        <div class="col-sm-1" style='text-align: right;'><b>Due Today` + taxStr + `</b></div>
         <div class="col-sm-1" style='text-align: right;'><b>Balance Due</b></div>
         <div class="col-sm-1" style='text-align: right;'><b>Maximum Number Payments</b></div>
         <div class="col-sm-1" style='text-align: right;'><b>Max Days Between Payments</b></div>
@@ -306,13 +361,14 @@ class PaymentPlans {
         }
 
 
-        match.totalAmountDue = (match.nonPlanAmt + match.planAmt).toFixed(2) + ``;
-        match.currentPayment = (match.nonPlanAmt + match.downPayment).toFixed(2) + ``;
-        match.daysÏBetween = match.daysBetween;
-        match.paymentAmt = match.paymentAmt.toFixed(2) + ``;
-        match.finalPaymentAmt = match.finalPaymentAmt.toFixed(2) + ``;
-        match.balanceDue = match.balanceDue.toFixed(2) + ``;
-        match.downPayment = match.downPayment.toFixed(2) + ``;
+        match.totalAmountDue = (match.nonPlanAmt + match.planAmt + match.taxAmt).toFixed(2) ;
+        match.currentPayment = (match.nonPlanAmt + match.downPayment + match.taxAmt).toFixed(2);
+        match.daysBetween = match.daysBetween;
+        match.paymentAmt = match.paymentAmt.toFixed(2);
+        match.finalPaymentAmt = match.finalPaymentAmt.toFixed(2); 
+        match.balanceDue = match.balanceDue.toFixed(2) ;
+        match.downPayment = match.downPayment.toFixed(2) ;
+        match.dueToday = match.dueToday.toFixed(2);
         match.new = true;
         portal.makeOrder(match);
     }
@@ -419,13 +475,13 @@ class PaymentPlans {
                 break;
         }
 
-        this.#computedPlan.totalAmountDue = (match.nonPlanAmt + match.planAmt).toFixed(2) + ``;
-        this.#computedPlan.currentPayment = (match.nonPlanAmt + match.downPayment).toFixed(2) + ``;
+        this.#computedPlan.totalAmountDue = (match.nonPlanAmt + match.planAmt).tofixed(2);
+        this.#computedPlan.currentPayment = (match.nonPlanAmt + match.downPayment).tofixed(2);
         this.#computedPlan.numPayments = match.maxPayments;
         this.#computedPlan.daysBetween = match.daysBetween;
-        this.#computedPlan.paymentAmt = match.paymentAmt.toFixed(2) + ``;
-        this.#computedPlan.balanceDue = match.balanceDue.toFixed(2) + ``;
-        this.#computedPlan.downPayment = match.downPayment.toFixed(2) + ``;
+        this.#computedPlan.paymentAmt = match.paymentAmt.tofixed(2);
+        this.#computedPlan.balanceDue = match.balanceDue.tofixed(2);
+        this.#computedPlan.downPayment = match.downPayment.tofixed(2);
 
         this.#customizePlanBody.innerHTML = html;
         this.#customizePlanSubmit.innerHTML = 'Create Plan and pay amount due today of ' + this.#computedPlan.currentPayment;
@@ -598,7 +654,7 @@ class PaymentPlans {
     }
 
     // payPlan - make a payment against a plan
-    payPlan(payorPlanId) {
+    payPlan(payorPlanId, minAmt, balanceDue) {
         if (config.debug) console.log("trying to pay plan " + payorPlanId);
         let payorPlan = payorPlans[payorPlanId];
         let payments = payorPlan['payments'];
@@ -614,41 +670,11 @@ class PaymentPlans {
                 console.log('no payments');
         }
 
-        let paymentAmt = Number(payorPlan.minPayment);
-        let balanceDue = Number(payorPlan.balanceDue);
-        // compute if we're past due
-        if (payments) {
-            numPmts = Object.keys(payments).length;
-        }
-        let createDate = new Date(payorPlan.createDate);
-        let createTS = createDate.getTime();
-        let now = Date.now();
-        let daysDiff = Math.ceil((now - createTS) / (24 *3600 * 1000));
-        let daysBetween = payorPlan.daysBetween;
-        let nextDue = ((numPmts + 1) * daysBetween) - (1 + daysDiff);
-        let numDue = 1;
-        if (config.debug & 2) {
-            console.log('daysDiff = ' + daysDiff);
-            console.log('numPmts=' + numPmts);
-            console.log('daysBetween=' + daysBetween);
-            console.log('nextDue = ' + nextDue);
-            console.log('numDue = ' + numDue);
-        }
+        minAmt = Number(minAmt);
+        balanceDue = Number(balanceDue);
 
-        if (nextDue < 0)  {
-            let pastDue = Math.ceil(-nextDue / daysBetween);
-            numDue += pastDue;
-            if (config.debug & 2) console.log("pastDue = " + pastDue + ", numDue = " + numDue);
-        }
-        paymentAmt = numDue * paymentAmt;
-        if (paymentAmt > balanceDue)
-            paymentAmt = balanceDue
-
-        this.#planPaymentAmount = paymentAmt;
-        if (nextDue < 0)
-            this.#planPaymentMinPayment = paymentAmt;
-        else
-            this.#planPaymentMinPayment = Number(payorPlan.minPayment) > balanceDue ? balanceDue : Number(payorPlan.minPayment);
+        this.#planPaymentAmount = minAmt;
+        this.#planPaymentMinPayment = minAmt;
         this.#planPaymentBalanceDue = balanceDue;
         this.#planPaymentPayorPlanId = payorPlanId;
         this.#planPaymentPayorPlanName = plan.name;
@@ -665,13 +691,13 @@ class PaymentPlans {
         <div class="col-sm-2" style='text-align: right;'>Payment Amount:</div>
         <div class="col-sm-1 ms-2" style='text-align: right;'>
             <input type="number" class='no-spinners' inputmode="numeric" id="newPaymentAmt" name="newPaymentAmt" style="width: 8em;" placeholder="amount" ` +
-            'min="' + paymentAmt.toFixed(2) + '" max="' + balanceDue.toFixed(2) + '" value="' + paymentAmt.toFixed(2) +
+            'min="' + minAmt.toFixed(2) + '" max="' + balanceDue.toFixed(2) + '" value="' + minAmt.toFixed(2) +
             `" onchange="paymentPlans.updatePaymentAmt();"/>
     </div>
 `;
 
         this.#payPlanBody.innerHTML = html;
-        this.#payPlanSubmit.innerHTML = 'Make Plan Payment of ' + this.#currencyFmt.format(paymentAmt.toFixed(2));
+        this.#payPlanSubmit.innerHTML = 'Make Plan Payment of ' + this.#currencyFmt.format(minAmt.toFixed(2));
         this.#payPlanModal.show();
     }
 
@@ -713,7 +739,7 @@ class PaymentPlans {
             case 'portal':
                 let existingPlan = make_copy(payorPlans[this.#planPaymentPayorPlanId]);
                 portal.makePlanPayment(existingPlan, this.#planPaymentPayorPlanName, this.#planPaymentAmount,
-                    this.#planPaymentAmount > this.#planPaymentMinPayment);
+                    this.#planPaymentAmount > this.#planPaymentMinPayment, this.#planPaymentAmount >= this.#planPaymentBalanceDue);
                 break;
             default:
                 console.log('make plan payment: invalid from of ' + from);

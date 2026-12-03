@@ -48,6 +48,8 @@ class Portal {
     #changeEmailSubmitBtn = null;
     #changeEmailNewEmailAddr = null;
     #changeEmailH1 = null;
+    #changeEmailAskAddMsg = null;
+    #changeEmailAskAdd = null;
 
     // person fields
     #currentPerson = null;
@@ -76,6 +78,8 @@ class Portal {
     #paymentPlan = null;
     #existingPlan = null;
     #planRecast = false;
+    #planName = '';
+    #planFinal = false;
     #totalAmountDue = null;
     #preCouponAmountDue = 0;
     #couponDiscount = 0;
@@ -157,6 +161,8 @@ class Portal {
             this.#changeEmailSubmitBtn = document.getElementById('changeEmailSubmitBtn');
             this.#changeEmailNewEmailAddr = document.getElementById('changeEmailNewEmailAddr');
             this.#changeEmailH1 = document.getElementById('changeEmailH1');
+            this.#changeEmailAskAddMsg = document.getElementById('changeEmailAskAddMsg');
+            this.#changeEmailAskAdd = document.getElementById('changeEmailAskAdd');
 
             if (this.#changeEmailNewEmailAddr != null) {
                 this.#changeEmailNewEmailAddr.addEventListener('keyup', (e) => {
@@ -235,7 +241,7 @@ class Portal {
             let pid = type + id.toString();
             if ((!alreadyChecked.hasOwnProperty(pid)) || alreadyChecked[pid] == 0) {
                 _this.editPerson(id, type, true, true);
-                show_message('Age needs to be verified', "error", 'epMessageDiv');
+                show_message('Age/Emergency Contact needs to be verified', "error", 'epMessageDiv');
                 modalCalled = true;
             }
         });
@@ -291,11 +297,16 @@ class Portal {
     }
 
     // disassociate: remove the managed by link for this logged in person
-    disassociate() {
+    disassociate(who, id, idtype) {
         let data = {
-            'managedBy': 'disassociate',
+            managedBy: 'disassociate',
             loginId: config.id,
             loginType: config.idType,
+        }
+        if (who != null) {
+            data.idNum = id;
+            data.idType = idtype;
+            data.who = who;
         }
         let script = 'scripts/processDisassociate.php';
         $.ajax({
@@ -314,7 +325,11 @@ class Portal {
                     let divElement = document.getElementById('managedByDiv');
                     if (divElement)
                         divElement.style.display = 'none';
-                    show_message("You have been disassociated from that manager.");
+                    if (who == undefined || who == null)
+                        show_message("You have been disassociated from that manager.");
+                    else {
+                        window.location.href ="/portal.php?messageFwd=" + encodeURI('You have unmanaged ' + who);
+                    }
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
@@ -450,6 +465,8 @@ class Portal {
         // clear old stuff
         clear_message('ceMessageDiv');
         this.#changeEmailNewEmailAddr.value = '';
+        this.#changeEmailAskAddMsg.innerHTML = '';
+        this.#changeEmailAskAdd.hidden = true;
 
         let personData = null;
         try {
@@ -519,6 +536,7 @@ class Portal {
             action: 'validate'
         };
         let script = 'scripts/changeEmail.php';
+        let _this = this;
         $.ajax({
             url: script,
             data: data,
@@ -531,6 +549,11 @@ class Portal {
                 }
                 if (data.status == 'warn') {
                     show_message(data.message, 'warn', 'ceMessageDiv');
+                    return false;
+                }
+                if (data.status == 'ask') {
+                    _this.#changeEmailAskAddMsg.innerHTML = data.message;
+                    _this.#changeEmailAskAdd.hidden = false;
                     return false;
                 }
                 if (data.message) {
@@ -548,6 +571,11 @@ class Portal {
     // change email success - clean up from changing the email address
     changeEmailSuccess(data) {
         window.location = this.#portalPage + "?tab=" + hid + '&messageFwd=' + encodeURI(data.message);
+    }
+
+    // start the process to add an identity
+    addIdentity(mode) {
+        window.location.href = "/accountSettings.php?identity&address=" + encodeURIComponent(this.#changeEmailNewEmailAddr.value);
     }
 
     // countryChange - if USPS and USA, then change button
@@ -827,6 +855,8 @@ class Portal {
         clear_message('payDueMessageDiv');
         clear_message('makePayMessageDiv');
         this.#planAllorPartial = null;
+        this.#planPayment = 0;  // if we are choosing an amount to pay, this is not a payment on a plan
+        let issues = 0;
         let html = `
         <div class="row mt-3">
             <div class="col-sm-1" style="text-align: right"><b>Pay</b></div>
@@ -861,7 +891,10 @@ class Portal {
         // first compute num taxable
         for (let i = 0; i < membershipsPurchased.length; i++) {
             let mem = membershipsPurchased[i];
-            if (mem.status != 'unpaid')
+            if (mem.issue == 'Y')
+                issues++;
+
+            if (mem.status != 'unpaid' || mem.issue == 'Y')
                 continue;
 
             if (mem.taxable == 'N' && nonTaxMemTaxable) numTaxable++;
@@ -872,7 +905,7 @@ class Portal {
 
         for (let i = 0; i < membershipsPurchased.length; i++) {
             let mem = membershipsPurchased[i];
-            if (mem.status != 'unpaid')
+            if (mem.status != 'unpaid' || mem.issue == 'Y')
                 continue;
 
             unpaids++;
@@ -942,6 +975,16 @@ class Portal {
         </div>
     </div>
 `;
+        if (issues > 0) {
+            html += `
+    <div class="row mt-1 mb-2">
+        <div class="col-sm-12">
+            <b>Note:</b> Some memberships are hidden and not available for payment.  They belong to people you manage whose tabs have a pale red background color.<br/>
+            Contact the registration team for further details about the issue with those members.
+        </div>
+    </div>
+`;
+        }
         this.#paymentDueBody.innerHTML = html;
         this.#paymentDueModal.show();
         this.#selectIdKeys = Object.keys(this.#selectIds);
@@ -951,6 +994,42 @@ class Portal {
             this.#selectIds[idkey].id = idkey.replace('other-', '');
             this.#selectIds[idkey].dom = document.getElementById(idkey);
             this.#selectIds[idkey].mem = this.#selectMems[idkey];
+            if (config.worldcon != 0) {
+                this.#selectIds[idkey].needs = null;
+                this.#selectIds[idkey].controls = null;
+            }
+        }
+
+        if (config.worldcon != 0) {
+            // now build the needs and controls entries for each item in the #selectIds list
+            //  needs = dom object of wsfs it depends on
+            //  controls = array of dom objects of needWSFS it controls
+            let idKeys = Object.keys(this.#selectIds);
+            for (let idkey of idKeys) {
+                let mem = this.#selectIds[idkey].mem;
+                // is this one a "wsfs" item?
+                if (mem.memCategory == config.wsfsCat) {
+                    // now find all the ones that depend on this one
+                    this.#selectIds[idkey].controls = [];
+                    let newperid = mem.regNewperid;
+                    let perid = mem.regPerid;
+                    // loop over the list looking for ones that match this person and are in the controlled categories
+                    for (let depkey of idKeys) {
+                        if (idkey == depkey)
+                            continue; // skip itself
+                        let dmem = this.#selectIds[depkey].mem;
+                        if (dmem.regNewperid != newperid || dmem.regPerid != perid)
+                            continue; // not one of same person as idkey
+
+                        // check if it is on a controlled memCategory
+                        if (config.needWSFSCategoryList.includes(',' + dmem.memCategory + ',')) {
+                            // we have a controlled item, add it to the controlls list and add this item to the need for this record
+                            this.#selectIds[idkey].controls.push(this.#selectIds[depkey].dom);
+                            this.#selectIds[depkey].needs = this.#selectIds[idkey].dom;
+                        }
+                    }
+                }
+            }
         }
         let plansEligible = paymentPlans.plansEligible(this.#payAllList);
         document.getElementById('payAllPlanRow').hidden = !plansEligible;
@@ -962,6 +1041,23 @@ class Portal {
         if (doToggle) {
             checked = !checked;
             element.checked = checked;
+        }
+        // if worldcon
+        //      if checked, make sure it's needs is checked
+        //      if unchecked, make sure it's controls are unchecked
+        if (config.worldcon != 0) {
+            let key = 'other-' + id;
+            if (checked) {
+                if (this.#selectIds[key].needs != null)
+                   this.#selectIds[key].needs.checked = checked;
+            } else {
+                if (this.#selectIds[key].controls != null) {
+                    let controls = this.#selectIds[key].controls;
+                    for (let i = 0; i < controls.length; i++) {
+                        controls[i].checked = checked;
+                    }
+                }
+            }
         }
         if (checked) {
             this.#partialPayAmt += Number(bal);
@@ -1031,14 +1127,27 @@ class Portal {
             amountDueName = 'cart is ';
         }
         this.#payDueSubmitButton.innerHTML = buttonName;
+        let taxAmt = paymentPlans.getTaxAmt();
+        let reduction = paymentPlans.getReduction();
+        let totalPreTax = this.#totalAmountDue - reduction;
         html += `
     <div class="row mt-3">
-        <div class="col-sm-auto"><button class="btn btn-sm btn-primary pt-0 pb-0" onclick='portal.makeOrder(null , ` +
+        <div class="col-sm-auto"><button class="btn btn-sm btn-primary pt-0 pb-0" onclick='portal.makeOrder(null, ` +
             makeOrderOther + `);'>` +
                 buttonName + `</button></div>
         <div class="col-sm-auto">
-            <b>Your total` + this.#preTaxLabel + ` amount due for the ` + amountDueName + Number(this.#totalAmountDue).toFixed(2) + `</b>
+            <b>Your total` + this.#preTaxLabel + ` amount due for the ` + amountDueName +
+            this.#currencyFmt.format(Number(totalPreTax).toFixed(2)) + `</b>
         </div>
+`;
+        if (taxAmt > 0) {
+            html += `
+        <div class="col-sm-auto">
+            <b>Your estimated taxes are ` +  this.#currencyFmt.format(Number(taxAmt).toFixed(2)) + `</b>
+        </div>
+`;
+        }
+        html += `
     </div>
 `;
 
@@ -1135,7 +1244,7 @@ class Portal {
             planRec: this.#paymentPlan,
             newplan: newplan ? 1 : 0,
             planPayment: this.#planPayment,
-            otherMemberships: JSON.stringify(this.#orderMemberships),
+            orderMemberships: JSON.stringify(this.#orderMemberships),
             amount: this.#paymentAmount,
             couponDiscount: this.#couponDiscount,
             preCouponAmountDue: this.#preCouponAmountDue,
@@ -1179,64 +1288,83 @@ class Portal {
     }
 
     // make payment
-    makePayment(plan) {
+    makePayment(plan = null, paymentOnPlan = false) {
         let html = '';
         let done = false;
         if (plan == null && this.#paymentPlan != null) {
             this.#paymentPlan = null;
             this.makeOrder(null);
             return;
-        } else if (this.#orderData && this.#orderData.post && this.#orderData.post.planPayment && this.#orderData.post.planPayment == 1) {
+        } else if (paymentOnPlan) {
             html = `
         <div class="row mt-4 mb-4">
-            <div class="col-sm-auto"><b>You are making a payment on ` + this.#orderData.post.existingPlan.name +
-                ' payment plan of ' + Number(this.#orderData.amount).toFixed(2) + `</b></div>
+            <div class="col-sm-auto"><b>You are making a payment on ` + this.#planName +
+                ' payment plan of ' + Number(this.#paymentAmount).toFixed(2) + `</b></div>
          </div>        
 `;
+            // payment amount already set
             done = true;
         } else {
             this.#paymentPlan = plan;
+            this.#paymentAmount = Number(this.#orderData.rtn.totalAmt);
         }
 
-        this.#paymentAmount = Number(this.#orderData.rtn.totalAmt);
-        if (this.#orderData.rtn.taxAmt > 0) {
-            let preTaxWording = this.#selectedItems ? 'for the selected items' : 'for the cart';
-            html += `
+        if (!done) {
+            let preTaxWording;
+            let preTaxAmt;
+            if (this.#orderData.rtn.taxAmt > 0) {
+                if (plan != null) {
+                    preTaxWording = 'for this new payment plan';
+                    let down = (plan.downPayment === null || plan.downPayment == '') ? 0 : Number(plan.downPayment);
+                    let nonPlan = (plan.nonPlanAmt === null || plan.nonPlanAmt == '') ? 0 : Number(plan.nonPlanAmt);
+                    preTaxAmt = (down + nonPlan).toFixed(2);
+                    this.#paymentAmount = Number(plan.downPayment) + Number(plan.nonPlanAmt) + Number(this.#orderData.rtn.taxAmount);
+                } else {
+                    preTaxWording = this.#selectedItems ? 'for the selected items' : 'for the cart';
+                    preTaxAmt = Number(this.#orderData.rtn.netAmount).toFixed(2);
+                }
+                html += `
             <div class="row mt-4">
                 <div class="col-sm-4"><b>The Pre-Tax Amount Due ` + preTaxWording + ` is:</b></div>
-                <div class="col-sm-1" style="text-align: right;"><b>` + this.#currencyFmt.format(Number(this.#orderData.rtn.preTaxAmt).toFixed(2)) + `</b></div>
+                <div class="col-sm-1" style="text-align: right;"><b>` + this.#currencyFmt.format(preTaxAmt) + `</b></div>
             </div>`;
-            this.#taxes = this.#orderData.rtn.taxes;
-            if (Object.keys(config.taxRates).length > 0) {
-                for (let tax in config.taxRates) {
-                    let rate = config.taxRates[tax];
-                    let amt = this.#taxes[tax];
-                    if (!['string', 'number', 'bigint', 'undefined'].includes(typeof amt))
-                        amt = amt.tax;
-                    if (amt != null && Number(amt) > 0) {
-                        html += `
+                this.#taxes = this.#orderData.rtn.taxes;
+                if (Object.keys(config.taxRates).length > 0) {
+                    for (let tax in config.taxRates) {
+                        let rate = config.taxRates[tax];
+                        let amt = this.#taxes[tax];
+                        if (!['string', 'number', 'bigint', 'undefined'].includes(typeof amt))
+                            amt = amt.tax;
+                        if (amt != null && Number(amt) > 0) {
+                            html += `
     <div class="row mt-1">
         <div class="col-sm-4">` + rate.label + `:</div>
         <div class="col-sm-1" style="text-align: right;">` + this.#currencyFmt.format(Number(amt).toFixed(2)) + `</div>
     </div>`;
+                        }
                     }
                 }
-            }
 
-            html += `
+
+                html += `
     <div class="row mt-1 mb-3">
         <div class="col-sm-4">Total Sales Tax:</div>
         <div class="col-sm-1" style="text-align: right;" id="pay-tax-amt">` +
                     this.#currencyFmt.format(Number(this.#orderData.rtn.taxAmt).toFixed(2)) + `</div>
     </div>`;
+            }
         }
 
         if (plan == null || !done) {
             let totalWording = '';
             if (plan == null)
                 totalWording = this.#selectedItems ? 'total amount of the selected items' : 'total amount for the cart';
-            else
-                totalWording = 'current amount due to create the payment plan ' + plan.plan.name + ' is';
+            else {
+                totalWording = 'current amount due to create the payment plan ' + plan.plan.name;
+                if (Number(this.#orderData.rtn.taxAmt) > 0) {
+                    totalWording += ' plus the taxes';
+                }
+            }
             html += `
         <div class="row mt-2 mb-4">
             <div class="col-sm-auto"><strong>You are paying the ` + totalWording + `, so the payment amount is ` +
@@ -1250,14 +1378,17 @@ class Portal {
         this.#makePaymentModal.show();
         resetCCPay();
         setTimeout(() => {
-            startCCPay(this.#paymentAmount * currencyMultiplier);
+            startCCPay(Math.round(this.#paymentAmount * currencyMultiplier));
         }, 250);
     }
 
     // makePlanPayment - make a payment on a plan
-    makePlanPayment(payorPlan, planName, paymentAmt, recast) {
+    makePlanPayment(payorPlan, planName, paymentAmt, recast, final) {
         this.#existingPlan = payorPlan;
         this.#paymentAmount = paymentAmt;
+        this.#planName = planName;
+        this.#planRecast = recast;
+        this.#planFinal = final;
         payorPlan.currentPayment = paymentAmt;
         if (recast)
             this.#planRecast = recast;
@@ -1275,29 +1406,7 @@ class Portal {
         if (id)
             id.disabled = true;
 
-        let newplan = false;
-        if (this.#paymentPlan != null)
-            if (this.#paymentPlan.new)
-                newplan = true;
-
-        let totalAmountDue = this.#paymentAmount;
-        let taxAmount = 0
-        let preTaxAmount = totalAmountDue;
-        if (this.#existingPlan == null && this.#orderData && this.#orderData.rtn) {
-            preTaxAmount = this.#orderData.rtn.preTaxAmt;
-            taxAmount = this.#orderData.rtn.taxAmt;
-        }
-
-        let orderId = '';
-        if (this.#orderData && this.#orderData.rtn && this.#orderData.rtn.orderId) {
-            orderId = this.#orderData.rtn.orderId;
-        }
-
-        let badges = [];
-        if (this.#orderData && this.#orderData.rtn && this.#orderData.rtn.results && this.#orderData.rtn.results.badges)
-            badges = this.#orderData.rtn.results.badges;
-
-        // if square or test, nonce is a string, if strip, its an object
+        // if square or test, nonce is a string, if stripe, it's an object
         let nonce = null;
         if (label == 'stripe-confirm')
             nonce = JSON.stringify(token);
@@ -1309,6 +1418,41 @@ class Portal {
         this.#currentToken = token;
         this.#currentNonce = nonce;
 
+        let newplan = false;
+        if (this.#paymentPlan != null)
+            if (this.#paymentPlan.new)
+                newplan = true;
+
+        let totalAmountDue = this.#paymentAmount;
+        let taxAmount = 0
+        let preTaxAmount = totalAmountDue;
+        let netAmount = totalAmountDue;
+        if (this.#existingPlan == null && this.#orderData && this.#orderData.rtn) {
+            preTaxAmount = Number(this.#orderData.rtn.preTaxAmt);
+            netAmount = Number(this.#orderData.rtn.netAmount);
+            taxAmount = Number(this.#orderData.rtn.taxAmt);
+        }
+
+        // if a new plan, and square, need to get tax amount from order lines with the tax item in them
+        if (newplan && ccType == 'square' && this.#orderData && this.#orderData.rtn && this.#orderData.rtn.items) {
+            for (let i = 0; i < this.#orderData.rtn.items.length; i++) {
+                let item = this.#orderData.rtn.items[i];
+                if (item.uid.match(/-tax\d*$/)) {
+                    taxAmount += Number(item.base_price_money.amount) / currencyMultiplier;
+                }
+            }
+            taxAmount = Math.round(taxAmount * 100) / 100;
+        }
+
+        let orderId = '';
+        if (this.#orderData && this.#orderData.rtn && this.#orderData.rtn.orderId) {
+            orderId = this.#orderData.rtn.orderId;
+        }
+
+        let badges = [];
+        if (this.#orderData && this.#orderData.rtn && this.#orderData.rtn.results && this.#orderData.rtn.results.badges)
+            badges = this.#orderData.rtn.results.badges;
+
         // transaction comes from session, person paying come from session, we will compute what was paid
         let data = {
             loginId: config.id,
@@ -1319,20 +1463,23 @@ class Portal {
             planRec: this.#paymentPlan,
             newplan: newplan ? 1 : 0,
             planPayment: this.#planPayment,
-            otherMemberships: JSON.stringify(this.#orderMemberships),
+            orderMemberships: JSON.stringify(this.#orderMemberships),
             nonce: nonce,
             amount: this.#paymentAmount,
             totalAmountDue: this.#paymentAmount,
             preTaxAmount: preTaxAmount,
+            netAmount: netAmount,
             taxAmount: taxAmount,
             couponDiscount: this.#couponDiscount,
             preCouponAmountDue: this.#preCouponAmountDue,
             couponCode: coupon.getCouponCode(),
             couponSerial: coupon.getCouponSerial(),
             planRecast: this.#planRecast ? 1 : 0,
+            finalPayment: this.#planFinal ? 1 : 0,
             orderId: orderId,
             badges: JSON.stringify(badges),
         };
+
         this.#payPostData = data;
         clear_message('');
         clear_message('inv_result_message');

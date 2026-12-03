@@ -8,6 +8,7 @@
 require_once '../lib/base.php';
 require_once '../../lib/tax.php';
 require_once '../../lib/log.php';
+require_once('../../lib/paymentPlans.php');
 require_once('../../lib/cc__load_methods.php');
 require_once '../../lib/receipt.php';
 require_once('../../lib/exhibitorArtistInventoryEmail.php');
@@ -112,8 +113,13 @@ $transid = $results['transid'];
 $buyer = $orderResults['buyer'];
 $preTaxAmt = $orderRtn['preTaxAmt'];
 $taxAmt = $orderRtn['taxAmt'];
-$orderId = $orderRtn['orderId'];
-$order = $orderRtn['order'];
+if (array_key_exists('orderId', $orderRtn)) {
+    $orderId = $orderRtn['orderId'];
+    $order = $orderRtn['order'];
+} else {
+    $orderId = null;
+    $order = [];
+}
 $results['buyer'] = $buyer;
 $totprice = $results['totalAmt'];
 
@@ -255,6 +261,10 @@ if ($totprice > 0) {
     else
         $nonceCode = $nonce;
     $complete = round($approved_amt,2) == round($totprice,2);
+} else {
+    $approved_amt = 0;
+    $rtn = array('url' => '', 'paymentId' => 'No Charge', 'status' => 'COMPLETED');
+    $taxes = array();
 }
 
 // extract the values needed for the payment
@@ -311,14 +321,15 @@ EOS;
     [$taxSql, $taxStr, $taxValues] = buildTaxUpdate($taxes);
     $upT = <<<EOS
 UPDATE transaction
-SET price = ?, tax = ?, withTax = ?, couponDiscountCart = ?, orderId = ?, paymentStatus = 'ORDER', orderDate = now(), $taxSql
+SET price = ?, tax = ?, withTax = ?, netPrice = ?, couponDiscountCart = ?, orderId = ?, paymentStatus = 'ORDER', orderDate = now(), $taxSql
 WHERE id = ?;
 EOS;
     $preTaxAmt = $orderRtn['preTaxAmt'];
+    $netPrice = $orderRtn['netAmount'];
     $taxAmt = $orderRtn['taxAmt'];
     $withTax = $orderRtn['totalAmt'];
-    $valArray = array($preTaxAmt, $taxAmt, $withTax, 0, $orderRtn['orderId']);
-    $typeStr = 'dddds' . $taxStr . 'i';
+    $valArray = array($preTaxAmt, $taxAmt, $withTax, $netPrice, 0, $orderRtn['orderId']);
+    $typeStr = 'ddddds' . $taxStr . 'i';
     $valArray = array_merge($valArray, $taxValues);
     $valArray[] = $transid;
 
@@ -343,8 +354,15 @@ if ($txnU != 1) {
 }
 
 // reg (badge)
-$regQ = "UPDATE reg SET paid=price, status='paid', complete_trans=? WHERE create_trans=?;";
-$numrows = dbSafeCmd($regQ, 'ii', array($transid, $transid));
+$regQ = <<<EOS
+UPDATE reg SET paid=price, netPrice = CASE WHEN IFNULL(netPrice, 0) > 0 THEN netPrice ELSE ? END, status='paid', complete_trans=?
+WHERE id = ?
+EOS;
+
+// compute total owed and if needed update perid in reg
+foreach ($data['orderRtn']['results']['badges'] as $badge) {
+    $numrows = dbSafeCmd($regQ, 'dii', array($badge['netAmount'], $transid, $badge['badge']));
+}
 
 // vendor_space
 $vendorUQ = <<<EOS
@@ -394,11 +412,23 @@ if ($exMailin == 'N') {
     $agentRequest = null;
     if ($agent == 'first') {
         if (count($badges) > 0) {
-            $perid = $badges[0]['perid'];
-            $newperid = $badges[0]['newperid'];
+            if (array_key_exists('perid', $badges[0]))
+                $perid = $badges[0]['perid'];
+            else
+                $perid = null;
+            if (array_key_exists('newperid', $badges[0]))
+                $newperid = $badges[0]['newperid'];
+            else
+                $newperid = null;
         } else {
-            $perid = $exhibitor['perid'];
-            $newperid = $exhibitor['newperid'];
+            if (array_key_exists('perid', $exhibitor))
+                $perid = $exhibitor['perid'];
+            else
+                $perid = null;
+            if (array_key_exists('newperid', $exhibitor))
+                $newperid = $exhibitor['newperid'];
+            else
+                $newperid = null;
         }
     } else if ($agent == 'self') {
         $agentRequest = 'Assign me as my own agent please.';
@@ -518,16 +548,20 @@ if ($approved_amt > 0) {
 // artist inventory request
 $return_arr = emailArtistInventoryReq($eryID, 'Payment');
 
-if (array_key_exists('error_code', $return_arr)) {
-    $error_code = $return_arr['error_code'];
-} else {
-    $error_code = null;
-}
+if (is_array($return_arr)) {
+    if (array_key_exists('error_code', $return_arr)) {
+        $error_code = $return_arr['error_code'];
+    } else {
+        $error_code = null;
+    }
 
-if (array_key_exists('email_error', $return_arr))
-    $error_msg .= $return_arr['email_error'];
-else
-    $status_msg .= "Inventory Entry Request Sent<br/>\n";
+    if (array_key_exists('email_error', $return_arr))
+        $error_msg .= $return_arr['email_error'];
+    else
+        $status_msg .= "Inventory Entry Request Sent<br/>\n";
+} else {
+    $status_msg .= "No Inventory Entry Request Sent due to no templates<br/>\n";
+}
 
 ajaxSuccess(array(
     'status' => $error_msg != '' ? 'error' : 'success',

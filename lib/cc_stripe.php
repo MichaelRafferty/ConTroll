@@ -28,10 +28,6 @@ EOS;
     $sdk = getConfValue('cc', 'websdk', 'https://js.stripe.com/dahlia/stripe.js');
     //$location = getConfValue('cc', 'location', null);
     $pkkey = getConfValue('cc', 'pkkey', null);
-    $postalCode = '';
-    if ($postal_code != '--') {
-        $postalCode = "'postalCode': '$postal_code',\n";
-    }
 
     $html = '';
     $html .= <<<EOS
@@ -60,7 +56,7 @@ global $unitCurrencies;
 $unitCurrencies = array('bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf');
 
 // stripe doesn't multiply all currencies to unit hundreths (2dp currencies), some are zero decimal currencies
-function get_currencyMultiplier($currency) {
+function get_currencyMultiplier($currency) : float {
     global $unitCurrencies;
     if (in_array(strtolower($currency), $unitCurrencies)) {
         return 1.0;
@@ -204,6 +200,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     }
 
     $customerId = null;
+    if ($cust_email == '/r')
+        $cust_email = '';
     if ($cust_email != '') {
         // we have details to look up a customer
         // try a customer search for:
@@ -358,7 +356,7 @@ EOS;
                 if ($stripeDebug & 14) stcc_logObject('cc_stripe/buildOrder/customer create', $customer, $useLogWrite);
                 $customer = $client->customers->create($customer);
                 $customerPHP = json_decode(json_encode($customer), true);
-                if ($stripeDebug & 14) stcc_logObject('cc_sripe/buildOrder/customer create response', $customerPHP, $useLogWrite);
+                if ($stripeDebug & 14)stcc_logObject ('cc_sripe/buildOrder/customer create response', $customerPHP, $useLogWrite);
             }
             catch (\Stripe\Exception\InvalidRequestException $e) {
                 if ($cleanUpRegs)
@@ -381,15 +379,6 @@ EOS;
         }
     }
 
-
-
-    //TODO stripe locations appear to apply to devices, not api online???
-    /*
-    if ($locationId == null) {
-        $locationId = getConfValue('cc', 'location', null);
-    }
-    */
-
     // stripe customer/invoice/paymentintent api steps
 
     // 1. build the payment intent and add line items to it
@@ -409,6 +398,7 @@ EOS;
     // 4. set up all rtn variables, and return the payment intent id for future use
 
     $orderLineItems = []; // array (non associative) where each item is a line item of the order in a very basic form
+    $orderPrices = [];
     $orderTaxLineitems = []; // array (non associative) same as orderLineItems + stuff to compute the taxes
     $itemNumber = 0;
     $orderMetadata = [];  // associative array of items we can't store in the line item structure, as well as overall order metadata
@@ -416,6 +406,7 @@ EOS;
     $orderDiscount = 0;
     $lineid = 0;
     $orderValue = 0;
+    $preTaxAmt = 0;
     $planName = '';
     $planId = '';
     $downPmt = '';
@@ -488,9 +479,11 @@ EOS;
             'tax' => ['total_tax_amount' => 0 ],
             ];
         $orderLineItems[] = $item;
+        $orderPrices[] = round($results['total'] * $currencyMultiplier);
         $item['basePriceMoney']  = $item['unit_cost']; // convert to common name for tax comps
         $orderTaxLineItems[] = $item;
         $orderValue = $results['total'];
+        $preTaxAmt = $results['total'];
         $orderMetadata['in' . $itemNumber] = $notesData['note'];
         $orderMetadata['im' . $itemNumber] = json_encode($notesData['metadata']);
         $itemsBuilt = true;
@@ -513,6 +506,10 @@ EOS;
                 $priceType = $art['priceType'];
                 $quantity = $art['purQuantity'];
                 $amount = $art['amount'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust('artSales', $amount);
+                else
+                    $netAmount = $amount;
                 $notesData = cc_artSalesNotes($art, $results['payorId'], $results['transid']);
 
                 $itemNumber++;
@@ -520,15 +517,16 @@ EOS;
                     'product_code' => 'art-' . $artId,
                     'product_name' => mb_substr($artistName . ' / ' . $title, 0, 1024),
                     'quantity' => $quantity,
-                    'unit_cost' => round($amount * $currencyMultiplier / $quantity),
+                    'unit_cost' => round($netAmount * $currencyMultiplier / $quantity),
                     'tax' => ['total_tax_amount' => 0 ], // placeholder for tax until computed later
                 ];
                 $orderLineItems[] = $item;
+                $orderPrices[] = round($amount * $currencyMultiplier / $quantity);
                 $item['basePriceMoney'] = $item['unit_cost']; // convert to common name for tax comps
                 // compute the art line item tax
                 if ($hasTax) {
                     // create the Line Item tax record, art sales are taxable
-                    $item['taxes'] = buildCCAppliedTaxArray('artSales', $lineid);
+                    $item['taxes'] = buildCCAppliedTaxArray('artSales');
                     $item['taxable'] = count($item['taxes']) > 0 ? 'Y' : 'N';
                 }
                 $orderTaxLineItems[] = $item;
@@ -536,7 +534,8 @@ EOS;
                 $orderMetadata['in' . $itemNumber] = $notesData['note'];
                 $orderMetadata['im' . $itemNumber] = json_encode($notesData['metadata']);
 
-                $orderValue += $art['amount'];
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         } else {
@@ -607,11 +606,14 @@ EOS;
                 }
 
                 $notesData = cc_regNotes($badge, $planName, $results['transid'], $results['custid'], $regid, $rowno);
-                if (array_key_exists('balDue', $badge)) {
+                if (array_key_exists('balDue', $badge) && $badge['paid'] > 0) {
+                    $doInclusive = false;
                     $amount = round($badge['balDue'] * $currencyMultiplier);
-                } else if (array_key_exists('paid', $badge)) {
+                } else if ($badge['paid'] > 0) {
+                    $doInclusive = false;
                     $amount = round(($badge['price']-$badge['paid']) * $currencyMultiplier);
                 } else {
+                    $doInclusive = true;
                     $amount = round($badge['price'] * $currencyMultiplier);
                 }
 
@@ -624,19 +626,35 @@ EOS;
                     ($addMbr ? ' Mbr ' : ' ') . 'for ' . $fullname;
 
                 $itemNumber++;
+                $amount = $badge['price'];
+                if ($hasTax) {
+                    if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
+                        $badgeTaxable = 'taxableMem';
+                    } else {
+                        $badgeTaxable = 'nontaxMem';
+                    }
+                    if ($doInclusive)
+                        $netAmount = taxInclusiveAdjust($badgeTaxable, $amount);
+                    else
+                        $netAmount = $amount;
+                } else {
+                    $netAmount = $amount;
+                }
+                $results['badges'][$ord]['netAmount'] = $netAmount;
+
                 $item = [
                     'product_code' => 'badge-' . $badge['memId'],
                     'product_name' => mb_substr($itemName, 0, 1024),
                     'quantity' => 1,
-                    'unit_cost' => $amount,
+                    'unit_cost' => round($netAmount * $currencyMultiplier),
                     'tax' => ['total_tax_amount' => 0 ], // placeholder for after tax computation
                 ];
                 if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
                    if ($badge['inPlan']) {
-                       $planDiscountAmount = round(($amount / $planAmount) * $balanceDue);
+                       $planDiscountAmount = round(($netAmount * $currencyMultiplier / $planAmount) * $balanceDue);
                        if ($planDiscountAmount > 0) {
                            $item['discount_amount'] = $planDiscountAmount;
-                           $orderValue -= round($planDiscountAmount / $currencyMultiplier);
+                           $orderValue -= round($planDiscountAmount / $currencyMultiplier, 2);
                        }
                    }
                 }
@@ -666,32 +684,21 @@ EOS;
                 }
 
                 $orderLineItems[] = $item;
-                if ($hasTax)  {
-                    if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
-                        $badgeTaxable = 'taxableMem';
-                    } else {
-                        $badgeTaxable = 'nontaxMem';
-                    }
-                    $item['basePriceMoney'] = $item['unit_cost']; // convert to common name for tax comps
+                $orderPrices[] = round($amount * $currencyMultiplier);
 
-                    // create the Line Item tax record, if there is a tax rate, and the membership is taxable
-                    $taxArray = buildCCAppliedTaxArray($badgeTaxable, $lineid);
-                    if ($needTaxes == false)
-                        $needTaxes = count($taxArray) > 0;
-                    $item['taxes'] = $taxArray;
-                    $item['taxable'] = count($taxArray) > 0 ? 'Y' : 'N';
-                }
+                // create the Line Item tax record, if there is a tax rate, and the membership is taxable
+                $item['basePriceMoney'] = round($netAmount * $currencyMultiplier);
+                $taxArray = buildCCAppliedTaxArray($badgeTaxable);
+
+                if ($needTaxes == false)
+                    $needTaxes = count($taxArray) > 0;
+                $item['taxes'] = $taxArray;
+                $item['taxable'] = count($taxArray) > 0 ? 'Y' : 'N';
                 $orderTaxLineItems[] = $item;
                 $orderMetadata['in' . $itemNumber] = $notesData['note'];
                 $orderMetadata['im' . $itemNumber] = json_encode($notesData['metadata']);
-
-                if (array_key_exists('balDue', $badge)) {
-                    $orderValue += $badge['balDue'];
-                } else if (array_key_exists('paid', $badge)) {
-                    $orderValue += $badge['price'] - $badge['paid'];
-                } else {
-                    $orderValue += $badge['price'];
-                }
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
                 $rowno++;
             }
@@ -707,7 +714,8 @@ EOS;
                     exit();
                 }
                 $discountRemaining = $totalDiscount;
-                $orderValue -= $totalDiscount / $currencyMultiplier;
+                $orderValue -= round($totalDiscount / $currencyMultiplier, 2);
+                $preTaxAmt -= round($totalDiscount / $currencyMultiplier, 2);
                 $lastItemNo = -1;
                 $maxAmt = -1;
                 foreach ($discountRows as $row) {
@@ -723,14 +731,14 @@ EOS;
                     if ($thisItemDiscount > 0) {
                         $orderLineItems[$row['row']]['discount_amount'] = $thisItemDiscount;
                         $results['badges'][$row['ord']]['coupon'] = $coupon;
-                        $results['badges'][$row['ord']]['couponDiscount'] = $thisItemDiscount / $currencyMultiplier;
+                        $results['badges'][$row['ord']]['couponDiscount'] = round($thisItemDiscount / $currencyMultiplier, 2);
                     }
                 }
 
                  // deal with rounding error by fudging largest item
                 if ($discountRemaining > 0 && $lastItemNo >= 0) {
                     $orderLineItems[$lastItemNo]['discount_amount'] += $discountRemaining;
-                    $results['badges'][$lastOrd]['couponDiscount'] += $discountRemaining / $currencyMultiplier;
+                    $results['badges'][$lastOrd]['couponDiscount'] += round($discountRemaining / $currencyMultiplier, 2);
                 }
             }
         }
@@ -752,7 +760,7 @@ EOS;
                 }
                 $incCount = 0;
                 $addCount = 0;
-                foreach ($results['badges'] as $badge) {
+                foreach ($results['badges'] as $ord => $badge) {
                     if ($badge['memId'] == $space['includedMemId'])
                         $incCount++;
                     if ($badge['memId'] == $space['additionalMemId'])
@@ -760,21 +768,29 @@ EOS;
                 }
                 $notesData = cc_spaceNotes($space, $results['transid'], $incCount, $addCount);
 
+                $amount = $space['approved_price'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust($spaceType, $amount);
+                else
+                    $netAmount = $amount;
+                $results['badges'][$ord]['netAmount'] = $netAmount;
+
                 $itemNumber++;
                 $item = [
                     'product_code' => 'space-' . $spaceId,
                     'product_name' => mb_substr($itemName, 0, 1024),
                     'quantity' => 1,
-                    'unit_cost' => round($space['approved_price'] * $currencyMultiplier),
+                    'unit_cost' => round($netAmount * $currencyMultiplier),
                     'tax' => ['total_tax_amount' => 0 ],
                 ];
                 $orderLineItems[] = $item;
+                $orderPrices[] = round($amount * $currencyMultiplier);
                 // compute the art line item tax
                 if ($hasTax)  {
                     $item['basePriceMoney']  = $item['unit_cost']; // convert to common name for tax comps
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
-                    $taxArray = buildCCAppliedTaxArray($spaceType, $lineid);
+                    $taxArray = buildCCAppliedTaxArray($spaceType);
                     if ($needTaxes == false)
                         $needTaxes = count($taxArray) > 0;
                     $item['taxes'] = $taxArray;
@@ -783,7 +799,8 @@ EOS;
                 $orderTaxLineItems[] = $item;
                 $orderMetadata['in' . $itemNumber] = $notesData['note'];
                 $orderMetadata['im' . $itemNumber] = json_encode($notesData['metadata']);
-                $orderValue += $space['approved_price'];
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         }
@@ -796,22 +813,27 @@ EOS;
                 $itemName = 'Mail-in Fee for ' . $fee['name'];
                 $itemPrice = $fee['amount'];
                 $notesData = cc_mailFeeNotes($fee, $results['transid']);
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust('artShipping', $itemPrice);
+                else
+                    $netAmount = $itemPrice;
 
                 $itemNumber++;
                 $item = [
                     'product_code' => 'mailinFee',
                     'product_name' => mb_substr($itemName, 0, 1024),
                     'quantity' => 1,
-                    'unit_cost' => round($itemPrice * $currencyMultiplier),
+                    'unit_cost' => round($netAmount * $currencyMultiplier),
                     'tax' => ['total_tax_amount' => 0 ],
                 ];
                 $orderLineItems[] = $item;
+                $orderPrices[] = round($itemPrice * $currencyMultiplier);
                 // apply taxes to mail in fees based on the artShipping flag
                 if ($hasTax)  {
                     $item['basePriceMoney']  = $item['unit_cost']; // convert to common name for tax comps
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
-                    $taxArray = buildCCAppliedTaxArray('artShipping', $lineid);
+                    $taxArray = buildCCAppliedTaxArray('artShipping');
                     if ($needTaxes == false)
                         $needTaxes = count($taxArray) > 0;
                     $item['taxes'] = $taxArray;
@@ -820,7 +842,8 @@ EOS;
                 $orderTaxLineItems[] = $item;
                 $orderMetadata['in' . $itemNumber] = $notesData['note'];
                 $orderMetadata['im' . $itemNumber] = json_encode($notesData['metadata']);
-                $orderValue += $itemPrice;
+                $orderValue += $netAmount;
+                $preTaxAmt += $itemPrice;
                 $lineid++;
             }
         }
@@ -836,12 +859,12 @@ EOS;
                 $orderTaxLineItems[$ord]['taxAmounts'] = computeTax($item);
             }
         }
-        $taxAmounts = computeTotalTax($orderTaxLineItems);
+        $taxAmounts = computeTotalTax($orderTaxLineItems, $orderLineItems, $orderPrices, $orderValue, $currencyMultiplier);
         $metaTaxAmounts = $taxAmounts;
         // this needs to be converted back to the decimal currenty
         if ($currencyMultiplier != 1) {
             foreach ($metaTaxAmounts as $key => $taxarr) {
-                $metaTaxAmounts[$key]['tax'] = $taxarr['tax'] / $currencyMultiplier;
+                $metaTaxAmounts[$key]['tax'] = round($taxarr['tax'] / $currencyMultiplier, 2);
             }
         }
         $orderMetadata['taxesjson'] = json_encode($metaTaxAmounts);
@@ -875,15 +898,26 @@ EOS;
     $orderFields = [
         'amount' => round($orderValue * $currencyMultiplier) + $orderTax,
         'currency' => $currency,
-        'automatic_payment_methods' => [
-            'enabled' => true,
-        ],
         'confirm' => false,
         'amount_details' => $amountDetails,
         'description' => $con['conname'] . '-' . $source,
         'metadata' => $orderMetadata,
         //'setup_future_usage' => 'off_session',
     ];
+
+    // check to see if we are a terminal and get it's parameters for payment intent
+    $terminal = getSessionVar('terminal');
+    if ($terminal == null) {
+        $orderFields['automatic_payment_methods'] = ['enabled' => true,];
+    } else {
+        $ccCountry = getConfValue('cc', 'country', 'US');
+        if ($ccCountry == 'CA')
+            $orderFields['payment_method_types'] = ['card_present','interac_present'];
+        else
+            $orderFields['payment_method_types'] = ['card_present'];
+        $orderFields['capture_method'] = 'manual';
+    }
+
     if ($customerId != '')
         $orderFields['customer'] = $customerId;
 
@@ -891,7 +925,8 @@ EOS;
     try {
         if ($stripeDebug & 14) stcc_logObject('cc_stripe/buildOrder/payment Intent Create-orderFields', $orderFields, $useLogWrite);
         $paymentIntent = $client->paymentIntents->create($orderFields);
-        if ($stripeDebug & 14) stcc_logObject('cc_stripe/buildOrder/payment Intent response', $paymentIntent, $useLogWrite);
+        $phpPaymentIntent = json_decode(json_encode($paymentIntent), true);
+        if ($stripeDebug & 14) stcc_logObject('cc_stripe/buildOrder/payment Intent response', $phpPaymentIntent, $useLogWrite);
     }
     catch (\Stripe\Exception\InvalidRequestException $e) {
             if ($cleanUpRegs)
@@ -913,12 +948,13 @@ EOS;
     $rtn = array();
     $rtn['results'] = $results;
      // need to pass back order id, total_amount, tax_amount,
-    $rtn['order'] = $paymentIntent;
     $phpOrder = json_decode(json_encode($paymentIntent), true);
+    $rtn['order'] = $phpOrder;
     $rtn['items'] = $orderLineItems;
-    $rtn['preTaxAmt'] = $orderValue;
+    $rtn['preTaxAmt'] = $preTaxAmt;
+    $rtn['netAmount'] = $orderValue;
     if (array_key_exists('discount_amount', $amountDetails)) {
-        $rtn['discountAmt'] = $amountDetails['discount_amount'] / $currencyMultiplier;
+        $rtn['discountAmt'] = round($amountDetails['discount_amount'] / $currencyMultiplier, 2);
     } else {
         $rtn['discountAmt'] = 0;
     }
@@ -932,9 +968,10 @@ EOS;
         $taxAmount += $tax['tax'];
     }
     $rtn['taxes'] = $rtnTaxes;
-    $rtn['taxAmt'] = $taxAmount / 100;
-    $rtn['taxAmount'] = $taxAmount / 100;
-    $rtn['totalAmt'] = $phpOrder['amount'] / $currencyMultiplier;
+    $rtn['taxAmt'] = round($taxAmount / 100, 2);
+    $rtn['taxAmount'] = round($taxAmount / 100, 2);
+    $rtn['totalAmt'] = round($phpOrder['amount'] / $currencyMultiplier, 2);
+    $rtn['totalAmountDue'] = round($phpOrder['amount'] / $currencyMultiplier, 2);
     // load into the main rtn the items pay order needs directly
     $rtn['orderId'] = $phpOrder['id'];
     $rtn['version'] = '1';
@@ -952,6 +989,14 @@ EOS;
     return $rtn;
 }
 
+// update the order for a new round amount, based on the change in selected payment type
+// since all of cash is in the payment request, not the order (payment intent), we don't need to do anything here
+function cc_roundOrder($orderId, $roundAmt, $useLogWrite = false, $locationId = null) : array {
+    $rtn = array ();
+    $rtn['orderChanged'] = 0;
+    return $rtn;
+}
+
 // an order is no longer valid, cancel it, via an update to Cancelled status
 function cc_cancelOrder($source, $orderId, $useLogWrite = false, $locationId = null) : array | null {
     $stripeDebug = getConfValue('debug', 'square', 0);
@@ -962,7 +1007,8 @@ function cc_cancelOrder($source, $orderId, $useLogWrite = false, $locationId = n
         if ($stripeDebug & 14) stcc_logObject('cc_stripe/cancelOrder cancel payment intent', $orderId, $useLogWrite);
         $payment = $client->paymentIntents->cancel($orderId, []);
         $payment = json_decode(json_encode($payment), true);
-        if ($stripeDebug & 14) stcc_logObject("cc_Stripe/cancelOrder payment intent response for $orderId", $payment, $useLogWrite);
+        $phpPayment = json_decode(json_encode($payment), true);
+        if ($stripeDebug & 14) stcc_logObject("cc_Stripe/cancelOrder payment intent response for $orderId", $phpPayment, $useLogWrite);
     }
     catch (\Stripe\Exception\InvalidRequestException $e) {
         stcc_logException('cc_cancelOrder', $e, 'Invalid Request Exception', 'Unable cancel the order, seek assistance.', $useLogWrite);;
@@ -1092,7 +1138,8 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
         try {
             if ($stripeDebug & 14) stcc_logObject("cc_stripe/payOrder/payment Intent Confirm of $orderId-confirmFields", $confirmFields, $useLogWrite);
             $paymentIntent = $client->paymentIntents->confirm($orderId, $confirmFields);
-            if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment Intent Confirm response of $orderId-paymentIntent", $paymentIntent, $useLogWrite);
+            $phpPaymentIntent = json_decode(json_encode($paymentIntent), true);
+            if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment Intent Confirm response of $orderId-paymentIntent", $phpPaymentIntent, $useLogWrite);
         }
         catch (\Stripe\Exception\InvalidRequestException $e) {
             if ($cleanUpRegs)
@@ -1167,7 +1214,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                 $desc .= '; ' . $ccParams['desc'];
             }
 
-            $approved_amt = $chargePHP['amount_captured'] / $currencyMultiplier;
+            $approved_amt = round($chargePHP['amount_captured'] / $currencyMultiplier, 2);
             $card = $charge['payment_method_details']['card'];
             $last4 = $card['last4'];
             $nonce = $card['brand'] . '-' . $last4;
@@ -1182,13 +1229,19 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
         // for cash and check, need to do a create of a payment record to record the payment, adding the payment intent data we can as metadata,
         // this will cancel the payment intent.
         $orderId = $ccParams['orderId'];
-
         $paymentIntent = cc_fetchOrder($source, $orderId, $useLogWrite);
         $metadata = $paymentIntent['metadata'];
         $custId = $paymentIntent['customer'];
         $sourceId = $ccParams['nonce'];
         if ($sourceId == 'CASH') {
             $paymentType = 'cash';
+            if (array_key_exists('cashAmountRounded', $ccParams)) {
+                $roundAmount = $ccParams['cashAmountRounded'];
+                $metadata['cashAmountRounded'] = round($roundAmount * $currencyMultiplier);
+            } else {
+                $roundAmount = 0;
+            }
+
         } else {
             $paymentType = $ccParams['externalType'];
         }
@@ -1230,7 +1283,8 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
             if ($stripeDebug & 14) stcc_logObject("cc_stripe/payOrder/payment record create $orderId-paymentRecordFields",
                 $paymentRecordFields, $useLogWrite);
             $paymentRecord = $client->paymentRecords->reportPayment($paymentRecordFields);
-            if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment record response of $orderId", $paymentRecord, $useLogWrite);
+            $phpPaymentRecord = json_decode(json_encode($paymentRecord), true);
+            if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment record response of $orderId", $phpPaymentRecord, $useLogWrite);
         }
         catch (\Stripe\Exception\InvalidRequestException $e) {
             if ($cleanUpRegs)
@@ -1272,7 +1326,8 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                 if ($stripeDebug & 14) stcc_logObject("cc_stripe/payOrder/payment change refund create $paymentRecordId-refundFields",
                     $refundFields, $useLogWrite);
                 $refundRecord = $client->paymentRecords->reportRefund($paymentRecordId, $refundFields);
-                if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment refund response of $paymentRecordId", $refundRecord, $useLogWrite);
+                $phpRefundRecord = json_decode(json_encode($refundRecord), true);
+                if ($stripeDebug & 14) stcc_logObject("cc_stripe/PayOrder/payment refund response of $paymentRecordId", $phpRefundRecord, $useLogWrite);
             }
             catch (\Stripe\Exception\InvalidRequestException $e) {
                 if ($cleanUpRegs)
@@ -1320,17 +1375,19 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     }
 
     $rtn = array();
-    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'tax', 'amount',
+    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'netAmount','tax', 'amount',
         'txn_time', 'cc','nonce','cc_txn_id','cc_approval_code','receipt_url','status','receipt_id', 'ccPaymentId','cashier');
-    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd',
+    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd', 'd',
             's', 's', 's', 's', 's', 's', 's', 's', 's', 'i');
-    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'], $ccParams['taxAmt'], $approved_amt,
+    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'],
+        $ccParams['netAmount'], $ccParams['taxAmt'], $approved_amt,
         $txtime,$last4,$nonce,$id,$auth,$receipt_url,$status,$receipt_number, $orderId, $loginPerid);
     $rtn['url'] = $receipt_url;
     $rtn['rid'] = $receipt_number;
     $rtn['payment'] = $payment;
     $rtn['paymentType'] = $paymentType;
     $rtn['preTaxAmt'] = $ccParams['preTaxAmt'];
+    $rtn['netAmount'] = $ccParams['netAmount'];
     $rtn['taxAmt'] = $ccParams['taxAmt'];
     $rtn['auth'] = $auth;
     $rtn['paymentId'] = $id;
@@ -1398,7 +1455,7 @@ function cc_payComplete($ccParams, $paymentIntent, $useLogWrite) {
 
     $sourceIdStr = $ccParams['nonce'];
     if (array_key_exists('change', $ccParams)) {
-        $change = $ccParams['change'];
+        $change = round($ccParams['change']);
     } else {
         $change = 0;
     }
@@ -1457,7 +1514,7 @@ function cc_payComplete($ccParams, $paymentIntent, $useLogWrite) {
             }
         }
 
-        $approved_amt = $chargePHP['amount_captured'] / $currencyMultiplier;
+        $approved_amt = round($chargePHP['amount_captured'] / $currencyMultiplier, 2);
         $card = $charge['payment_method_details']['card'];
         $last4 = $card['last4'];
         $nonce = $card['brand'] . '-' . $last4;
@@ -1550,7 +1607,7 @@ function cc_getPayment($source, $paymentid, $useLogWrite = false) : array {
         $payment['amount_details'] = array ();
     }
     $payment['amount_details']['lineItems'] = $lineItems['data'];
-    $payment['totalAmountDue'] = $payment['amount'] / $currencyMultiplier;
+    $payment['totalAmountDue'] = round($payment['amount'] / $currencyMultiplier, 2);
     $payment['taxAmount'] = $payment['metadata']['totalTax'];
     $payment['customerId'] = $payment['customer'];
     if (array_key_exists('taxesjson', $payment['metadata']))

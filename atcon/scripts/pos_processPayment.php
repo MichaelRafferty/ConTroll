@@ -98,10 +98,24 @@ if (is_array($new_payment)) {
     $amt = 0;
 }
 
-if (array_key_exists('preTaxAmt', $_POST))
-    $preTaxAmt = $_POST['preTaxAmt'];
+if (array_key_exists('cashRound', $_POST))
+    $cashAmountRounded = round($_POST['cashRound'], 2);
 else
-    $preTaxAmt = $_POST['totalAmtDue'];
+    $cashAmountRounded = 0;
+
+if (array_key_exists('netAmount', $_POST)) {
+    $netAmount = $_POST['netAmount'];
+    $totalAmtDue = $netAmount + $cashAmountRounded;
+} else {
+    $totalAmtDue = $_POST['totalAmtDue'];
+    $netAmount = $totalAmtDue - $cashAmountRounded;
+}
+
+if (array_key_exists('preTaxAmt', $_POST)) {
+    $preTaxAmt = $_POST['preTaxAmt'];
+} else {
+    $totalAmtDue = $_POST['totalAmtDue'];
+}
 
 if (array_key_exists('taxAmt', $_POST))
     $taxAmt = $_POST['taxAmt'];
@@ -118,10 +132,10 @@ if (array_key_exists('couponDiscount', $_POST))
 else
     $couponDiscount = 0;
 
-$offset = $amt - ($preTaxAmt + $taxAmt - ($couponDiscount + $discountAmt));
+$offset = $amt - ($netAmount + $taxAmt + $cashAmountRounded - ($couponDiscount + $discountAmt));
 if (abs($offset) > 0.008) {
-    error_log("Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
-    ajaxSucess(array('error' => "Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset"));
+    error_log("Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
+    ajaxSucess(array('error' => "Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset"));
     exit();
 }
 
@@ -158,7 +172,8 @@ if ($new_payment['type'] == 'terminal') {
     load_term_procs();
     $terminal = getSessionVar('terminal');
     $name = $terminal['name'];
-    $statusResponse = term_getStatus($name);
+    $id = $terminal['squareId'];
+    $statusResponse = term_getStatus($name, $id);
     $termStatus = $statusResponse['updatedRow'];
 
     if ($override == 1) {  // force the operation to continue, try to cancel anything in progress
@@ -175,7 +190,7 @@ if ($new_payment['type'] == 'terminal') {
         $controllStatus = $termStatus['controllStatus'];
         $currentOrder = $termStatus['currentOrder'];
         $currentPayment = $termStatus['currentPayment'];
-        if ($status != 'AVAILABLE' || ($inUseBy > 0 && ($inUseBy != $user_id || $poll == 0))) {
+        if (($status != 'AVAILABLE' && strtolower($status) != 'online') || ($inUseBy > 0 && ($inUseBy != $user_id || $poll == 0))) {
             $msg = "Terminal $name is not available, it's status is $status";
             if ($inUseBy != null && $inUseBy != '') {
                 if ($inUseBy != $user_id) {
@@ -281,6 +296,7 @@ if ($amt > 0) {
                     $rtn['amount'] = $amt;
                     $rtn['paymentType'] = 'discount';
                     $rtn['preTaxAmt'] = $preTaxAmt;
+                    $rtn['netAmount'] = $netAmount;
                     $rtn['taxAmt'] = $taxAmt;
                     $rtn['paymentId'] = null;
                     $rtn['url'] = null;
@@ -307,6 +323,7 @@ if ($amt > 0) {
                 $rtn['amount'] = $amt;
                 $rtn['paymentType'] = 'credit';
                 $rtn['preTaxAmt'] = $preTaxAmt;
+                $rtn['netAmount'] = $netAmount;
                 $rtn['taxAmt'] = $taxAmt;
                 $rtn['paymentId'] = null;
                 $rtn['url'] = null;
@@ -348,6 +365,7 @@ if ($amt > 0) {
                 'taxAmt' => $taxAmt,
                 'taxes' => $taxes,
                 'preTaxAmt' => $preTaxAmt,
+                'netAmount' => $netAmount,
                 'total' => $paymentAmt,
                 'orderId' => $orderId,
                 'nonce' => $nonce,
@@ -357,6 +375,7 @@ if ($amt > 0) {
                 'source' => $source,
                 'change' => $change,
                 'locationId' => $locationId,
+                'cashAmountRounded' => $cashAmountRounded,
             );
 
             //log requested badges
@@ -374,7 +393,7 @@ if ($amt > 0) {
         }
     } else {
         // this is a terminal do a terminal pay request
-        if ($poll == 1) {
+        if ($poll > 0) {
             $checkout = term_getPayStatus($name, $termStatus['currentPayment'], true);
             if ($checkout == null) {
                 ajaxSuccess(array ('error' => "Unable to get payment status from terminal $name"));
@@ -398,10 +417,15 @@ EOS;
                         'please click "Confirm Pay" again to start a new payment session with the terminal'));
                     exit();
 
+                case 'requires_payment_method':
                 case 'IN_PROGRESS':
                 case 'PENDING':
-                    ajaxSuccess(array ('error' => 'The terminal is still busy processing the payment.' .
-                        '<br/>Please wait until the customer has finished paying and try again.'));
+                    if ($poll == 2)
+                        ajaxSuccess(array ('error' => 'Auto poll: The terminal is still busy processing the payment.' .
+                            '<br/>Waiting until the customer has finished paying, or press Payment Complete to try right away.'));
+                    else
+                        ajaxSuccess(array ('error' => 'The terminal is still busy processing the payment.' .
+                            '<br/>Please wait until the customer has finished paying and try again.'));
                     exit();
 
                 case 'CANCEL_REQUESTED':
@@ -412,7 +436,7 @@ EOS;
                         'please click "Confirm Pay" again to start a new payment session with the terminal'));
                     exit();
             }
-            if ($status != 'COMPLETED') {
+            if ($status != 'COMPLETED' && $status != 'succeeded') {
                 ajaxSuccess(array ('error' => "Terminal returned  an unknown payment status of '$status', please seek assistance"));
                 exit();
             }
@@ -508,14 +532,21 @@ EOS;
         } else {
             // this is the send the request to the terminal, then we need a separate poll section to get it back and continue to record the payment.
             $checkout = term_payOrder($name, $orderId, $master_tid, $amt, true);
-            $status = $checkout['status'];
-            if ($status == 'PENDING') {
+            // square and stripe differ, if it's stripe it has an action, if it's squaure it has a status directly
+            if (array_key_exists('action', $checkout)) {
+                $status = $checkout['action']['status'];
+                $paymentId = $checkout['action']['process_payment_intent']['payment_intent'];
+            } else {
+                $status = $checkout['status'];
+                $paymentId = $checkout['id'];
+            }
+            if ($status == 'PENDING' || $status == 'in_progress') {
                 $updQ = <<<EOS
 UPDATE terminals
 SET currentOperator = ?, currentOrder = ?, currentPayment = ?, controllStatus = ?, controllStatusChanged = NOW()
 WHERE name = ?;
 EOS;
-                $upd = dbSafeCmd($updQ, 'issss', array ($user_id, $orderId, $checkout['id'], $status, $name));
+                $upd = dbSafeCmd($updQ, 'issss', array ($user_id, $orderId, $paymentId, $status, $name));
                 if ($upd === false) {
                     ajaxSuccess(array ('error' => "Unable to update terminal ($name) status"));
                     exit();
@@ -538,11 +569,11 @@ UPDATE transaction
 SET paymentStatus = ?, checkoutId = ?, paymentInfo = ?
 WHERE id = ?;
 EOS;
-                $updcnt = dbSafeCmd($updTranStatusSQL, 'sssi', array($status, $checkout['id'], $paymentInfoJSON, $master_tid));
+                $updcnt = dbSafeCmd($updTranStatusSQL, 'sssi', array($status, $paymentId, $paymentInfoJSON, $master_tid));
 
                 $response['status'] = 'success';
                 $response['poll'] = 1;
-                $response['id'] = $checkout['id'];
+                $response['id'] = $paymentId;
                 $response['message'] = "Payment request sent to terminal $name,<br/>" .
                     'click "Payment Complete when payment has been made or "Cancel Payment" to cancel the request.';
                 ajaxSuccess($response);
@@ -556,6 +587,7 @@ EOS;
     $approved_amt = $rtn['amount'];
     $type = $rtn['paymentType'];
     $preTaxAmt = $rtn['preTaxAmt'];
+    $netAmount = $rtn['netAmount'];
     $taxAmt = $rtn['taxAmt'];
     $paymentId = $rtn['paymentId'];
     $receiptUrl = $rtn['url'];
@@ -587,16 +619,16 @@ EOS;
 
     // now add the payment and process to which rows it applies
     $insPmtSQL = <<<EOS
-INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, time, cc_approval_code, cashier, 
+INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, netAmount, time, cc_approval_code, cashier, 
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId)
-VALUES (?,?,?,?,'cashier',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?,?,?,?,'cashier',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 EOS;
-    $typestr = 'isssdddsissssssiss';
+    $typestr = 'isssddddsissssssiss';
 
     // coupon payment if it exist
     if ($couponPayment != null) {
-        $paramarray = array ($master_tid, 'coupon', $category, $couponPayment['desc'], $couponPayment['amt'], 0, $couponPayment['amt'], null, $user_perid,
-            null, null, null, null, null, null, $user_perid, 'APPLIED', null);
+        $paramarray = array ($master_tid, 'coupon', $category, $couponPayment['desc'], $couponPayment['amt'], 0, $couponPayment['amt'],
+            $couponPayment['amt'], null, $user_perid, null, null, null, null, null, null, $user_perid, 'APPLIED', null);
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, $paramarray);
 
         if ($new_pid === false) {
@@ -606,8 +638,8 @@ EOS;
     }
 
     if ($drow != null) {
-        $paramarray = array ($master_tid, 'discount', $category, $drow['desc'], $drow['amt'], 0, $drow['amt'], null, $user_perid,
-            null, null, null, null, null, null, $user_perid, 'APPLIED', null);
+        $paramarray = array ($master_tid, 'discount', $category, $drow['desc'], $drow['amt'], 0, $drow['amt'], $drow['amt'], null,
+            $user_perid, null, null, null, null, null, null, $user_perid, 'APPLIED', null);
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, $paramarray);
 
         if ($new_pid === false) {
@@ -625,12 +657,12 @@ EOS;
             $taxSql = ", $taxSql";
 
         $insPmtSQL = <<<EOS
-INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, time, cc_approval_code, cashier,
+INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, netAmount, time, cc_approval_code, cashier,
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId $taxFields)
-VALUES (?,?,?,?,'cashier',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
+VALUES (?,?,?,?,'cashier',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
 EOS;
-        $typestr = 'isssdddsissssssiss' . $taxStr;
-        $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $auth, $user_perid,
+        $typestr = 'isssddddsissssssiss' . $taxStr;
+        $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $netAmount, $auth, $user_perid,
             $last4, $nonceCode, $paymentId, $txTime, $receiptUrl, $receiptNumber, $user_perid, $status, $paymentId);
 
         $new_pid = dbSafeInsert($insPmtSQL, $typestr, array_merge( $paramarray, $taxValues));
@@ -747,6 +779,25 @@ SET complete_date = NOW(), change_due = ?, orderId = ?
 WHERE id = ?;
 EOS;
     $completed = dbSafeCmd($updCompleteSQL, 'dsi', array($change, $orderId, $master_tid));
+}
+
+// now if worldcon, clear the wsfsNOM's for WSFS paid
+$worldcon = getConfValue('portal', 'worldcon', 0) == 1;
+if ($worldcon) {
+    $wsfs = getConfValue('portal', 'wsfsCategory', 'wsfs');
+    $wsfsNom = getConfValue('portal', 'wsfsnomCategory', 'wsfsNom');
+
+    // faster to clear everything as would have to walk every perid/newperid in the transaction
+    $wfQ = <<<EOS
+UPDATE reg rn
+JOIN memList mn ON rn.memId = mn.id
+JOIN reg rw ON (rn.perid IS NOT NULL AND rn.perid = rw.perid) OR (rn.perid IS NULL AND rn.newperid = rw.newperid)
+JOIN memList mw ON rw.memId = mw.id
+SET rn.status = 'cancelled'
+WHERE rn.status = 'paid' AND rw.status = 'paid' AND mn.memCategory = ? AND mw.memCategory = ?;
+EOS;
+
+    $canUpd = dbSafeCmd($wfQ, 'ss', array($wsfsNom, $wsfs));
 }
 
 $response['pay_amt'] = $new_payment['amt'];

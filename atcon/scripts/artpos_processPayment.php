@@ -104,20 +104,30 @@ if (!array_key_exists('amt', $new_payment) || $new_payment['amt'] <= 0) {
 }
 $amt = (float) $new_payment['amt'];
 
+if (array_key_exists('cashRound', $_POST))
+    $cashAmountRounded = round($_POST['cashRound'], 2);
+else
+    $cashAmountRounded = 0;
+
 if (array_key_exists('pretax', $new_payment))
     $preTaxAmt = $new_payment['pretax'];
 else
     $preTaxAmt = $amt;
+
+if (array_key_exists('netAmount', $_POST))
+    $netAmount = $_POST['netAmount'];
+else
+    $netAmount = $amt;
 
 if (array_key_exists('tax', $new_payment))
     $taxAmt = $new_payment['tax'];
 else
     $taxAmt = 0;
 
-$offset = $amt - ($preTaxAmt + $taxAmt);
+$offset = $amt - ($netAmount + $taxAmt + $cashAmountRounded);
 if (abs($offset) > 0.008) {
-    error_log("Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
-    ajaxError("Invalid payment amount passed: preTax ($preTaxAmt) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
+    error_log("Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
+    ajaxError("Invalid payment amount passed: netAmount ($netAmount) + Tax ($taxAmt) != Amount ($amt), offset = $offset");
     return;
 }
 
@@ -157,7 +167,8 @@ if ($new_payment['type'] == 'terminal') {
     load_term_procs();
     $terminal = getSessionVar('terminal');
     $name = $terminal['name'];
-    $statusResponse = term_getStatus($name);
+    $id = $terminal['squareId'];
+    $statusResponse = term_getStatus($name, $id);
     $termStatus = $statusResponse['updatedRow'];
 
     if ($override == 1) {  // force the operation to continue, try to cancel anything in progress
@@ -174,7 +185,8 @@ if ($new_payment['type'] == 'terminal') {
         $controllStatus = $termStatus['controllStatus'];
         $currentOrder = $termStatus['currentOrder'];
         $currentPayment = $termStatus['currentPayment'];
-        if ($status != 'AVAILABLE' || ($inUseBy > 0 && ($inUseBy != $user_id || $poll == 0))) {
+
+        if (($status != 'AVAILABLE' && strtolower($status) != 'online') || ($inUseBy > 0 && ($inUseBy != $user_id || $poll == 0))) {
             $msg = "Terminal $name is not available, it's status is $status";
             if ($inUseBy != null && $inUseBy != '') {
                 if ($inUseBy != $user_id) {
@@ -300,6 +312,7 @@ if ($amt > 0) {
             'taxAmt' => $taxAmt,
             'taxes' => $taxes,
             'preTaxAmt' => $preTaxAmt,
+            'netAmount' => $netAmount,
             'total' => $amt,
             'orderId' => $orderId,
             'nonce' => $nonce,
@@ -309,12 +322,12 @@ if ($amt > 0) {
             'source' => $source,
             'change' => $change,
             'locationId' => $locationId,
+            'cashAmountRounded' => $cashAmountRounded,
         );
 
         //log requested payment
         labeled_logWrite('artpos_processPayment-request',
             array ('type' => 'online', 'con' => $con['conname'], 'trans' => $master_tid, 'results' => $ccParam));
-        load_cc_procs();
         if ($ajax_request_action == 'processPayment')
             $rtn = cc_payOrder($ccParam, $buyer, true);
         else
@@ -326,7 +339,7 @@ if ($amt > 0) {
         }
     } else {
         // this is a terminal do a terminal pay request
-        if ($poll == 1) {
+        if ($poll > 0) {
             $checkout = term_getPayStatus($name, $termStatus['currentPayment'], true);
             if ($checkout == null) {
                 ajaxSuccess(array ('error' => "Unable to get payment status from terminal $name"));
@@ -350,11 +363,17 @@ EOS;
                         'please click "Confirm Pay" again to start a new payment session with the terminal'));
                     exit();
 
+                case 'requires_payment_method':
                 case 'IN_PROGRESS':
                 case 'PENDING':
+
+                if ($poll == 2)
+                    ajaxSuccess(array ('error' => 'Auto poll: The terminal is still busy processing the payment.' .
+                        '<br/>Waiting until the customer has finished paying, or press Payment Complete to try right away.'));
+                else
                     ajaxSuccess(array ('error' => 'The terminal is still busy processing the payment.' .
                         '<br/>Please wait until the customer has finished paying and try again.'));
-                    exit();
+                exit();
 
                 case 'CANCEL_REQUESTED':
                     resetTerminalStatus($name);
@@ -364,7 +383,7 @@ EOS;
                         'please click "Confirm Pay" again to start a new payment session with the terminal'));
                     exit();
             }
-            if ($status != 'COMPLETED') {
+            if ($status != 'COMPLETED' && $status != 'succeeded') {
                 ajaxSuccess(array ('error' => "Terminal returned  an unknown payment status of '$status', please seek assistance"));
                 exit();
             }
@@ -413,15 +432,6 @@ EOS;
                 default:
                     $paymentType = 'other';
             }
-            if (array_key_exists('preTaxAmt', $_POST))
-                $preTaxAmt = $_POST['preTaxAmt'];
-            else
-                $preTaxAmt = $_POST['totalAmtDue'];
-
-            if (array_key_exists('taxAmt', $_POST))
-                $taxAmt = $_POST['taxAmt'];
-            else
-                $taxAmt = 0;
 
             if ($desc == '')
                 $desc = $new_payment['desc'];
@@ -458,14 +468,21 @@ EOS;
         } else {
             // this is the send the request to the terminal, then we need a separate poll section to get it back and continue to record the payment.
             $checkout = term_payOrder($name, $orderId, $master_tid, $amt, true);
-            $status = $checkout['status'];
-            if ($status == 'PENDING') {
+            // square and stripe differ, if it's stripe it has an action, if it's squaure it has a status directly
+            if (array_key_exists('action', $checkout)) {
+                $status = $checkout['action']['status'];
+                $paymentId = $checkout['action']['process_payment_intent']['payment_intent'];
+            } else {
+                $status = $checkout['status'];
+                $paymentId = $checkout['id'];
+            }
+            if ($status == 'PENDING' || $status == 'in_progress') {
                 $updQ = <<<EOS
 UPDATE terminals
 SET currentOperator = ?, currentOrder = ?, currentPayment = ?, controllStatus = ?, controllStatusChanged = NOW()
 WHERE name = ?;
 EOS;
-                $upd = dbSafeCmd($updQ, 'issss', array ($user_id, $orderId, $checkout['id'], $status, $name));
+                $upd = dbSafeCmd($updQ, 'issss', array ($user_id, $orderId, $paymentId, $status, $name));
                 if ($upd === false) {
                     ajaxSuccess(array ('error' => "Unable to update terminal ($name) status"));
                     exit();
@@ -479,11 +496,11 @@ UPDATE transaction
 SET paymentStatus = ?, checkoutId = ?
 WHERE id = ?;
 EOS;
-                $updcnt = dbSafeCmd($updTranStatusSQL, 'ssi', array($status, $checkout['id'], $master_tid));
+                $updcnt = dbSafeCmd($updTranStatusSQL, 'ssi', array($status, $paymentId, $master_tid));
 
                 $response['status'] = 'success';
                 $response['poll'] = 1;
-                $response['id'] = $checkout['id'];
+                $response['id'] = $paymentId;
                 $response['message'] = "Payment request sent to terminal $name,<br/>" .
                     'click "Payment Complete when payment has been made or "Cancel Payment" to cancel the request.';
                 ajaxSuccess($response);
@@ -497,6 +514,7 @@ EOS;
     $approved_amt = $rtn['amount'];
     $type = $rtn['paymentType'];
     $preTaxAmt = $rtn['preTaxAmt'];
+    $netAmount = $rtn['netAmount'];
     $taxAmt = $rtn['taxAmt'];
     $paymentId = $rtn['paymentId'];
     $receiptUrl = $rtn['url'];
@@ -533,12 +551,12 @@ EOS;
         $taxSql = ", $taxSql";
 
     $insPmtSQL = <<<EOS
-INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, time, cc_approval_code, cashier,
+INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, netAmount, time, cc_approval_code, cashier,
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId $taxFields)
-VALUES (?,?,?,?,'cashier',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
+VALUES (?,?,?,?,'cashier',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
 EOS;
-    $typestr = 'isssdddsissssssiss' . $taxStr;
-    $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $auth, $user_perid,
+    $typestr = 'isssddddsissssssiss' . $taxStr;
+    $paramarray = array ($master_tid, $paymentType, $category, $description, $preTaxAmt, $taxAmt, $approved_amt, $netAmount, $auth, $user_perid,
         $last4, $nonceCode, $paymentId, $txTime, $receiptUrl, $receiptNumber, $user_perid, $status, $paymentId);
 
     $new_pid = dbSafeInsert($insPmtSQL, $typestr, array_merge( $paramarray, $taxValues));
@@ -558,17 +576,17 @@ $response['message'] = "1 payment added";
 $index = 0;
 $updArtSalesSQL = <<<EOS
 UPDATE artSales
-SET paid = ?, transid = ?, quantity = ?, amount = ?
+SET paid = ?, transid = ?, quantity = ?, amount = ?, netAmount = ?, totalTax = ?
 WHERE id = ?;
 EOS;
-$atypestr = 'diidi';
+$atypestr = 'diidddi';
 
 $updArtSalesQtySQL = <<<EOS
 UPDATE artSales
-SET quantity = ?, amount = ?
+SET quantity = ?, amount = ?, netAmount = ?, totalTax = ?
 WHERE id = ?;
 EOS;
-$aqtypestr = 'idi';
+$aqtypestr = 'idddi';
 
 $updQuantitySQL = <<<EOS
 UPDATE artItems
@@ -607,7 +625,8 @@ foreach ($cart_art as $cart_row) {
         $amt_paid = min($amt, $unpaid);
         $cart_row['paid'] += $amt_paid;
         $amt -= $amt_paid;
-        $upd_rows += dbSafeCmd($updArtSalesSQL, $atypestr, array($cart_row['paid'], $master_tid, $quantity, $cart_row['amount'], $cart_row['artSalesId']));
+        $upd_rows += dbSafeCmd($updArtSalesSQL, $atypestr, array($cart_row['paid'], $master_tid, $quantity, $cart_row['amount'],
+            $cart_row['netAmount'], $cart_row['totalTax'], $cart_row['artSalesId']));
 
         // change status of items sold, decrease quantity of print items
         if (round($cart_row['amount'],2) == round($cart_row['paid'],2)) {
@@ -633,7 +652,8 @@ foreach ($cart_art as $cart_row) {
         }
     } else {
         if (array_key_exists('updSales', $cart_row) && $cart_row['updSales'] == true) {
-            $upd_rows += dbSafeCmd($updArtSalesQtySQL, $aqtypestr, array($quantity, $cart_row['amount'], $cart_row['artSalesId']));
+            $upd_rows += dbSafeCmd($updArtSalesQtySQL, $aqtypestr, array($quantity, $cart_row['amount'], $cart_row['netAmount'],
+                $cart_row['totalTax'], $cart_row['artSalesId']));
         }
     }
 }
@@ -661,8 +681,10 @@ $response['message'] .= ", $upd_rows memberships updated" . $completed == 1 ? ",
 $response['approved_amt'] = $rtn['amount'];
 $response['type'] = $rtn['paymentType'];
 $response['preTaxAmt'] = $rtn['preTaxAmt'];
+$response['netAmount'] = $rtn['netAmount'];
 $response['taxAmt'] = $rtn['taxAmt'];
 $response['cart_art'] = $cart_art;
+$response['cashAmountRounded'] = $cashAmountRounded;
 ajaxSuccess($response);
 
 function resetTerminalStatus($name) :void {

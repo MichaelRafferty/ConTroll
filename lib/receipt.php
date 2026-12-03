@@ -1,9 +1,5 @@
 <?php
-    require_once("../../lib/paymentPlans.php");
-    require_once("../../lib/tax.php");
-
 //  receipt.php - library of modules related building receipts
-
 // spaceGetPaymentTrans
 //      from space lists, given a exhibitorId and a regionYearId, return the transactions(s) for those spaces
 function spaceGetPaymentTrans($exhid, $regionYearId) : array {
@@ -213,7 +209,11 @@ EOS;
 
     $conid = $transL['conid'];
     $userid = $transL['userid'];
-    $type = strtolower($transL['type']);
+    $type = $transL['type'];
+    if ($type === null)
+        $type = '';
+    else
+        $type = strtolower($type);
 
     $response['transid'] = $transid;
     $response['type'] = $type;
@@ -301,7 +301,8 @@ EOS;
 
     //      memberships (online reg, portal, controll/registration, atcon)
     $regQ = <<<EOS
-SELECT r.*, m.label, m.shortname, m.memCategory, m.memType, m.memAge, m.price AS fullprice, m.taxable, m.conid AS memConid,
+SELECT r.*, m.label, m.shortname, m.memCategory, m.memType, m.memAge, m.price AS fullprice, IFNULL(r.netPrice, r.price) AS netPrice, 
+       m.taxable, m.conid AS memConid,
     c.name AS couponName, c.couponType, c.discount AS couponDiscount, c.code AS couponCode,
     CASE 
         WHEN p.id IS NOT NULL THEN p.fullName
@@ -369,7 +370,7 @@ SELECT r.*, m.label, m.shortname, m.memCategory, m.memType, m.memAge, m.price AS
         ELSE ''
     END AS tablename
 FROM reg r
-JOIN memLabel m ON m.id = r.memId
+JOIN memLabel m ON m.id = r.memId AND r.mldId = m.mdId
 LEFT OUTER JOIN perinfo p ON p.id = r.perid
 LEFT OUTER JOIN newperson n ON n.id = r.newperid
 LEFT OUTER JOIN coupon c ON c.id = r.coupon
@@ -392,14 +393,15 @@ EOS;
 
     //      space payments including fees (exhibitor portals, controll/exhibitors)
     $spaceQ = <<<EOS
-SELECT S.id, S.time_purchased, S.item_purchased, S.price, S.paid,  sp.code, sp.description, sp.units, sp.price AS spacePrice,
-       sp.includedMemberships, sp.additionalMemberships, s.name, s.description AS spaceDescription,
-       er.name AS regionName, er.description AS regionDescription, ert.portalType, RY.exhibitorNumber, Y.exhibitorId,
-       CONCAT('e-', Y.exhibitorId) AS pid, E.exhibitorName AS last_name, '' AS first_name, E.exhibitorName AS fullName,
-       Y.contactName AS badge_name, Y.mailin, ery.mailinFee, E.exhibitorName AS badgeNameL2, E.exhibitorEmail AS email_addr, E.addr
-        AS address,
-       E.addr2 AS addr_2, E.city, E.state, E.zip, E.country, 'exhibitor' AS tablename,
-       E.artistName, E.exhibitorName
+SELECT S.id, S.time_purchased, S.item_purchased, S.price AS fullPrice, IFNULL(S.netPrice, S.price) AS netPrice, S.paid, 
+    sp.code, sp.description, sp.units, sp.price AS spacePrice,
+    sp.includedMemberships, sp.additionalMemberships, s.name, s.description AS spaceDescription,
+    er.name AS regionName, er.description AS regionDescription, ert.portalType, RY.exhibitorNumber, Y.exhibitorId,
+    CONCAT('e-', Y.exhibitorId) AS pid, E.exhibitorName AS last_name, '' AS first_name, E.exhibitorName AS fullName,
+    Y.contactName AS badge_name, Y.mailin, ery.mailinFee, E.exhibitorName AS badgeNameL2, E.exhibitorEmail AS email_addr, E.addr
+    AS address,
+    E.addr2 AS addr_2, E.city, E.state, E.zip, E.country, 'exhibitor' AS tablename,
+    E.artistName, E.exhibitorName
 FROM exhibitorSpaces S
 JOIN exhibitsSpacePrices sp ON sp.id = S.item_purchased
 JOIN exhibitsSpaces s ON s.id = S.spaceId
@@ -486,34 +488,89 @@ function regFormatReceipt($data) : array {
 
     $response = $data;
     $master_transaction = $data['transaction'];
+    // receipt format:
+    //      Header Lines:
+    //      Sold by Name (con.sellerName, default con.label)
+    //      Seller Contact (skip if blank)
+    //      Seller License # (skip if blank)
+    //      Receipt # and date (Receipt # line: Receipt #[id-]transid completed/created date)
+    //      Sold to: Buyers Name
+    //          Optional address
+    //
+    //      Item lines
+
     // top lines of receipt - needs conlabel
     $condata = get_con();
     $conlabel = $condata['label'];
     $receipt_date = $master_transaction['complete_date'] ? "Completed on " . $master_transaction['complete_date_str'] : "Created on " . $master_transaction['create_date_str'];
     // Receipt Title:
-    $receipt = "Receipt for payment to $conlabel\n$receipt_date\n";
+    $sellerName = getConfValue('con', 'sellerName', $conlabel);
+    $sellerContactInfo = getConfValue('con', 'sellerContactInfo', '');
+    $master_tid = $master_transaction['id'];
+    // Sold By
+    $receipt = "$sellerName\n";
     $receipt_html = <<<EOS
 <div class="container-fluid border border-primary border-4">
     <div class="row">
         <div class="col-sm-12">
-            <h1 class="size-h2"><strong>Receipt for payment to $conlabel</strong></h1>
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-sm-12">
-            $receipt_date
+            <h1 class="size-h2 text-center"><strong>$sellerName</strong></h1>
         </div>
     </div>
 EOS;
     $receipt_tables = <<<EOS
 <table>
-<tr><td colspan="3"><h1 class="size-h2"><strong>Receipt for payment to $conlabel</strong></h1></td></tr>
-<tr><td colspan="3">$receipt_date</td></tr>
+<tr><td colspan="3" style="text-align: center;"><strong>$sellerName</strong></td></tr>    
+EOS;
+    if ($sellerContactInfo != '') {
+        $receipt .= "$sellerContactInfo\n";
+        $shtml = str_replace("\n", "<br/>\n", $sellerContactInfo);
+        $receipt_html .= <<<EOS
+    <div class="row mt-0 pt-0">
+        <div class="col-sm-12 mt-0 pt-0">
+            <h1 class="size-h3 text-center"><strong>$shtml</strong></h1>
+        </div>
+    </div>
+EOS;
+        $receipt_tables .= <<<EOS
+<tr><td colspan="3" style="text-align: center;"><strong>$shtml</strong></td></tr>   
+EOS;
+    }
+
+    $sellerTaxID = getConfValue('con', 'sellerTaxID', '');
+    if ($sellerTaxID != '') {
+        $receipt .= "$sellerTaxID\n";
+        $receipt_html .= <<<EOS
+    <div class="row">
+        <div class="col-sm-12">
+            <h1 class="size-h3 text-center"><strong>$sellerTaxID</strong></h1>
+        </div>
+    </div>
+EOS;
+        $receipt_tables .= <<<EOS
+<tr><td colspan="3" style="text-align: center;"><strong>$sellerTaxID</strong></td></tr>   
+EOS;
+    }
+    $showReceiptYear = getConfValue('con', 'showReceiptYear', '0');
+    if ($showReceiptYear == 1)
+        $receiptNum = $condata['id'] . "-$master_tid";
+    else
+        $receiptNum = $master_tid;
+    // Receipt Date
+    $receipt .= "Receipt Number $receiptNum $receipt_date\n";
+    $receipt_html .= <<<EOS
+    <div class="row mt-2">
+        <div class="col-sm-12">
+            <strong>Receipt Number $receiptNum $receipt_date</strong>
+        </div>
+    </div>
+EOS;
+    $receipt_tables .= <<<EOS
+<tr><td colspan="3"><strong>Receipt Number $receiptNum $receipt_date</strong></td></tr>
 EOS;
 
     // Payor Info
     $type = $data['type'];
-    $master_tid = $master_transaction['id'];
+
     $title_payor_name = $master_transaction['fullName'];
     $title_payor_badge = strip_tags(str_replace('<br/>', '/', $master_transaction['badgename']));
     $title_email = $master_transaction['email_addr'];
@@ -523,79 +580,78 @@ EOS;
 
     switch ($type) {
         case 'website':
-            $receipt .= "By: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid\n";
+            $receipt .= "Sold to: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid\n";
             $receipt_html .= <<<EOS
     <div class="row">
         <div class="col-sm-12">
-            By: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid
+            Sold to: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid
         </div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
-<tr><td colspan="3">By: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid</td></tr>
+<tr><td colspan="3">Sold to: $title_payor_name ($title_payor_badge), Via: Online Registration Website, Transaction: $master_tid</td></tr>
 EOS;
 
             break;
         case 'regportal':
-            $receipt .= "By: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid\n";
+            $receipt .= "Sold to: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid\n";
             $receipt_html .= <<<EOS
     <div class="row">
         <div class="col-sm-12">
-            By: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid
+            Sold to: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid
         </div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
-<tr><td colspan="3">By: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid</td></tr>
+<tr><td colspan="3">Sold to: $title_payor_name ($title_payor_badge), Via: Registration Portal, Transaction: $master_tid</td></tr>
 EOS;
 
             break;
         case 'vendor':
         case 'artist':
         case 'exhibitor':
-            $receipt .= "By: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid\n";
+            $receipt .= "Sold to: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid\n";
             $receipt_html .= <<<EOS
     <div class="row">
         <div class="col-sm-12">
-            By: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid
+            Sold to: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid
         </div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
-<tr><td colspan="3">By: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid</td></tr>
+<tr><td colspan="3">Sold to: $title_payor_name ($title_payor_badge), Via: $type portal, Transaction: $master_tid</td></tr>
 EOS;
 
             break;
         case 'atcon':
             $cashier = $master_transaction['userid'];
-            $receipt .= "By: $title_payor_name ($title_payor_badge), Via: On-Site Registration, Cashier: $cashier, Transaction: $master_tid\n";
+            $receipt .= "Sold to: $title_payor_name ($title_payor_badge), Via: On-Site Registration Cashier: $cashier, Transaction: $master_tid\n";
             $receipt_html .= <<<EOS
     <div class="row">
         <div class="col-sm-12">
-            By: $title_payor_name ($title_payor_badge), Via: On-Site Registration Cashier: $cashier, Transaction: $master_tid
+            Sold to: $title_payor_name ($title_payor_badge), Via: On-Site Registration Cashier: $cashier, Transaction: $master_tid
         </div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
-<tr><td colspan="3">By: $title_payor_name ($title_payor_badge), Via: On-Site Registration Cashier: $cashier, Transaction: $master_tid</td></tr>
+<tr><td colspan="3">Sold to: $title_payor_name ($title_payor_badge), Via: On-Site Registration Cashier: $cashier, Transaction: $master_tid</td></tr>
 EOS;
             break;
         default: // reg_control receipts (registration, badgelist, people, etc.)
             $cashier = $master_transaction['userid'];
-            $receipt .= "By: $title_payor_name ($title_payor_badge), Via: Registration Staff Member: $cashier, Transaction: $master_tid\n";
+            $receipt .= "Sold to: $title_payor_name ($title_payor_badge),\nVia: Registration Staff Member: $cashier, Transaction: $master_tid\n";
             $receipt_html .= <<<EOS
     <div class="row">
         <div class="col-sm-12">
-            By: $title_payor_name ($title_payor_badge), Via: Registration Staff Member: $cashier, Transaction: $master_tid
+            Sold to: $title_payor_name ($title_payor_badge), Via: Registration Staff Member: $cashier, Transaction: $master_tid
         </div>
     </div>
  EOS;
             $receipt_tables .= <<<EOS
-<tr><td colspan="3">By: $title_payor_name ($title_payor_badge), Via: Registration Staff Member: $cashier, Transaction: $master_tid</td></tr>
+<tr><td colspan="3">Sold to: $title_payor_name ($title_payor_badge), Via: Registration Staff Member: $cashier, Transaction: $master_tid</td></tr>
 EOS;
             break;
     }
-
     // Section: New Payment Plan
     foreach ($data['plans'] as $plan) {
         $planType = $plan['name'];
@@ -754,7 +810,7 @@ EOS;
                     break;
                 case 'unpaid':
                 case 'plan':
-                    $bal = $membership['price'] - ($membership['paid'] + $membership['couponDiscount']);
+                    $bal = $membership['netPrice'] - ($membership['paid'] + $membership['couponDiscount']);
                     $statusField = "Balance due: " . $dolfmt->formatCurrency((float)$bal, $currency);
                     break;
                 default:
@@ -806,8 +862,8 @@ EOS;
         // now the actual row
         $spaceName = $space['name'];
         $spacePriceName = $space['description'];
-        $spaceSubtotal += (float) $space['price'];
-        $price = $dolfmt->formatCurrency((float)$space['price'], $currency);
+        $spaceSubtotal += (float) $space['netPrice'];
+        $price = $dolfmt->formatCurrency((float)$space['netPrice'], $currency);
         $receipt .= "$spaceName    $spacePriceName    $price\n";
         $receipt_html .= <<<EOS
     <div class='row'>
@@ -857,7 +913,7 @@ EOS;
     if (count($data['planPayments']) == 0) {
         // if its not a payment on a plan, show the memberships here
         if (count($data['memberships']) > 0) {
-            $receipt .= "\nMemberships:\nRegID    Membership Name    Status    Price";
+            $receipt .= "\nMemberships:\nRegID    Membership Name    Status    Net Price\n";
             $receipt_html .= <<<EOS
     <div class='row mt-4'>
         <div class='col-sm-12'>
@@ -868,13 +924,13 @@ EOS;
         <div class='col-sm-1'>RegId</div>
         <div class='col-sm-6'>Membership Name</div>
         <div class='col-sm-2'>Status</div>
-        <div class='col-sm-2' style="text-align: right;">Price</div>
+        <div class='col-sm-2' style="text-align: right;">Net Price</div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
 <tr><td colspan="3">&nbsp;</td></tr>
 <tr><td colspan="3"><h2 class="size-h3">Memberships:</h2></td></tr>
-<tr><td>RegId</td><td>Membership Name/Status</td><td style="text-align: right;">Price</td></tr>
+<tr><td>RegId</td><td>Membership Name/Status</td><td style="text-align: right;">Net Price</td></tr>
 EOS;
 
             // first output the payor
@@ -931,7 +987,7 @@ EOS;
         foreach ($data['art'] as $art) {
             if ($art['type'] == 'art') {
                 if ($needHeader) {
-                    $receipt .= "\n\nArt Auction Items:\nItem id    Title/Artist    Type/Amount";
+                    $receipt .= "\n\nArt Auction Items:\nItem id    Title/Artist    Type/Amount\n";
                     $receipt_html .= <<<EOS
     <div class='row mt-2'>
         <div class='col-sm-12'>
@@ -993,7 +1049,7 @@ EOS;
         foreach ($data['art'] as $art) {
             if ($art['type'] == 'print') {
                 if ($needHeader) {
-                    $receipt .= "\n\nArt Sales/Print Shop Items:\nItem id    Title/Artist    Qty/Amount";
+                    $receipt .= "\n\nArt Sales/Print Shop Items:\nItem id    Title/Artist    Qty/Amount\n";
                     $receipt_html .= <<<EOS
     <div class='row mt-2'>
         <div class='col-sm-12'>
@@ -1058,7 +1114,22 @@ EOS;
     $tax = 0;
     $first = "mt-2";
     $rows = 0;
-    if ($master_transaction['tax'] > 0) {
+    $tax = $master_transaction['tax'];
+    if ($tax > 0) {
+        // subtotal before taxes
+        $subtotals = $memberSubtotal + $artSubtotal + $spaceSubtotal;
+        $subtotal = $dolfmt->formatCurrency((float)$subtotals, $currency);
+        $receipt .= "Subtotal Before Taxes: $subtotal\n";
+        $receipt_html .= <<<EOS
+    <div class='row'>
+        <div class='col-sm-1'></div>
+        <div class='col-sm-8'><strong>Subtotal Before Taxes:</strong></div>
+        <div class='col-sm-2' style="text-align: right;"><strong>$subtotal</strong></div>
+    </div>
+EOS;
+        $receipt_tables .= <<<EOS
+<tr><td></td><td><strong>Subtotal Before Taxes:</strong></td><td style="text-align: right;"><strong>$subtotal</strong></td></tr>
+EOS;
         foreach ($taxList as $taxLine) {
             if ($taxLine['rate'] > 0) {
                 $taxAmt = $master_transaction[$taxLine['taxField']];
@@ -1069,29 +1140,29 @@ EOS;
                 $receipt .= "\n$taxLabel: $taxfmt";
                 $receipt_html .= <<<EOS
     <div class="row $first">
-        <div class="col-sm-9">$taxLabel:</div>
+        <div class='col-sm-1'></div>
+        <div class="col-sm-8">$taxLabel</div>
         <div class="col-sm-2" style="text-align: right;">$taxfmt</div>
     </div>
 EOS;
                 $receipt_tables .= <<<EOS
-<tr><td colspan="2">$taxLabel:</td><td style="text-align: right;">$taxfmt</td></tr>
+<tr><td></td></td><td>$taxLabel:</td><td style="text-align: right;">$taxfmt</td></tr>
 EOS;
                 $first = '';
                 $rows++;
             }
         }
-        $tax = $master_transaction['tax'];
-        if ($rows == 0 && $tax > 0) {
+        if ($rows == 0) {
             $taxLabel = getConfValue('con', 'taxLabel', 'Sales Tax');
         } else {
             $taxLabel = "Total Sales Tax";
         }
-        if ($rows > 1 || ($rows == 0 && $tax > 0)) {
+        if ($rows == 0) {
             $taxfmt = $dolfmt->formatCurrency((float)$tax, $currency);
             $receipt .= "\n$taxLabel: $taxfmt\n";
             $receipt_html .= <<<EOS
     <div class="row mt-2">
-        <div class="col-sm-9">$taxLabel:</div>
+        <div class="col-sm-9">$taxLabel</div>
         <div class="col-sm-2" style="text-align: right;">$taxfmt</div>
     </div>
 EOS;
@@ -1099,19 +1170,53 @@ EOS;
 <tr><td colspan="2">$taxLabel:</td><td style="text-align: right;">$taxfmt</td></tr>
 EOS;
         }
+        if ($rows > 1) {
+            $taxfmt = $dolfmt->formatCurrency((float)$tax, $currency);
+            $receipt .= "Total Taxes: $taxfmt\n";
+            $receipt_html .= <<<EOS
+    <div class='row'>
+        <div class='col-sm-1'></div>
+        <div class='col-sm-8'><strong>Total taxes:</strong></div>
+        <div class='col-sm-2' style="text-align: right;"><strong>$taxfmt</strong></div>
+    </div>
+EOS;
+            $receipt_tables .= <<<EOS
+<tr><td></td><td><strong>Total taxes:</strong></td><td style="text-align: right;"><strong>$taxfmt</strong></td></tr>
+EOS;
+        }
     }
     $total = $memberSubtotal + $spaceSubtotal + $artSubtotal + $tax;
+
+    // now for the rounding
+    if (array_key_exists('rounding', $master_transaction)) {
+        $rounding = $master_transaction['rounding'];
+        if ($rounding !== null && $rounding != 0) {
+            $roundfmt = $dolfmt->formatCurrency((float)$rounding, $currency);
+            $receipt .= "Cash Rounding: $roundfmt\n";
+            $receipt_html .= <<<EOS
+    <div class="row mt-2">
+        <div class="col-sm-9">Cash Rounding:</div>
+        <div class="col-sm-2" style="text-align: right;">$roundfmt</div>
+    </div>
+EOS;
+            $receipt_tables .= <<<EOS
+<tr><td colspan="2">Cash Rounding:</td><td style="text-align: right;">$roundfmt</td></tr>
+EOS;
+        }
+        $total += $rounding;
+    }
+
     // now the total due
     $price = $dolfmt->formatCurrency((float)$total, $currency);
     $receipt .= "\nTotal Due: $price\n";
     $receipt_html .= <<<EOS
     <div class="row mt-2">
-        <div class="col-sm-9">Total Due:</div>
-        <div class="col-sm-2" style="text-align: right;">$price</div>
+        <div class="col-sm-9"><strong>Total Due:</strong></div>
+        <div class="col-sm-2" style="text-align: right;"><strong>$price</strong></div>
     </div>
 EOS;
     $receipt_tables .= <<<EOS
-<tr><td colspan="2">Total Due:</td><td style="text-align: right;">$price</td></tr>
+<tr><td colspan="2"><strong>Total Due:</strong></td><td style="text-align: right;"><strong>$price</strong></td></tr>
 EOS;
 
     // now for the payments/coupon section
@@ -1198,15 +1303,16 @@ EOS;
 EOS;
 
         if ($url != null && $url != '') {
+            $shortURL = substr($url, 0, strrpos($url,'/') + 3) . '...';
             $receipt .= "     $url\n";
             $receipt_html .= <<<EOS
     <div class='row'>
         <div class='col-sm-1'></div>
-        <div class="col-sm-auto"><a href="$url" target="_blank">$url</a></div>
+        <div class="col-sm-8"><a href="$url" target="_blank">$shortURL</a></div>
     </div>
 EOS;
             $receipt_tables .= <<<EOS
-<tr><td>&nbsp;</td><td colspan="2"><a href="$url" target="_blank">$url</a></td></tr>
+<tr><td>&nbsp;</td><td colspan="2"><a href="$url" target="_blank">$shortURL</a></td></tr>
 EOS;
         }
     }
@@ -1216,12 +1322,12 @@ EOS;
         $receipt .= "\nTotal Payments: $paymentTotalFmt\n";
         $receipt_html .= <<<EOS
     <div class='row'>
-        <div class='col-sm-9'>Total Payments</div>
-        <div class="col-sm-2" style="text-align: right;">$paymentTotalFmt</div>
+        <div class='col-sm-9'><strong>Total Payments</strong></div>
+        <div class="col-sm-2" style="text-align: right;"><strong>$paymentTotalFmt</strong></div>
     </div>
 EOS;
         $receipt_tables .= <<<EOS
-<tr><td colspan="2">Total Payments:</td><td style="text-align: right;">$paymentTotalFmt</td></tr>
+<tr><td colspan="2"><strong>Total Payments:</strong></td><td style="text-align: right;"><strong>$paymentTotalFmt</strong></td></tr>
 EOS;
     }
 
@@ -1313,10 +1419,10 @@ EOS;
     }
     $id = $membership['id'];
     $label = $membership['label'];
-    $price = $membership['price'];
+    $price = $membership['netPrice'];
     $status = $membership['status'];
     if ($status != 'paid') {
-        $due = $membership['price'] - ($membership['couponDiscount'] + $membership['paid']);
+        $due = $price - ($membership['couponDiscount'] + $membership['paid']);
         $status .= ", Cur Bal Due: " . $dolfmt->formatCurrency((float) $due, $currency);
     }
     $pricefmt = $dolfmt->formatCurrency((float) $price, $currency);

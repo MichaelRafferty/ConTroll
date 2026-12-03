@@ -44,6 +44,10 @@ function draw_cc_html($postal_code = "--", $type='all') : string {
       async function startCCPay(amount = 0) {
           const appId = '$appid';
           const locationId = '$location';
+          
+          if (squareCard) {
+              resetCCPay(null);
+          }
           squarePayments = Square.payments(appId, locationId);
           squareCard = await squarePayments.card({
               $postalCode        
@@ -80,7 +84,7 @@ function draw_cc_html($postal_code = "--", $type='all') : string {
               const submitBtn =  document.getElementById("card-button");
               paySubmitButtonPayPriorText = submitBtn.textContent;
               submitBtn.disabled = true;
-              submitBtn.textContent = 'Processing...';
+              submitBtn.textContent = 'Processing...';         
 
               try {
                   const result = await squareCard.tokenize();
@@ -110,7 +114,9 @@ function draw_cc_html($postal_code = "--", $type='all') : string {
     function resetCCPay(div) {
           if (squareCard) {
               squareCard.detach('#card-container')
+              squareCard.destroy();
           }
+        
           squareCard = null;
           squarePayments = null;
           return;
@@ -176,6 +182,8 @@ EOS;
 
 use Square\Environments;
 use Square\SquareClient;
+use Square\Orders\Requests\UpdateOrderRequest;
+use Square\Orders\Requests\PayOrderRequest;
 use Square\Exceptions\SquareApiException;
 use Square\Payments\Requests\CreatePaymentRequest;
 use Square\Types\Currency;
@@ -183,6 +191,7 @@ use Square\Types\Money;
 use Square\Types\CreateOrderRequest;
 use Square\Types\Order;
 use Square\Types\OrderSource;
+use Square\Types\OrderServiceCharge;
 use Square\Types\OrderLineItem;
 use Square\Types\OrderLineItemItemType;
 use Square\Types\OrderLineItemDiscount;
@@ -236,7 +245,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         if ($userType == 'p')
             $loginPerid = getSessionVar('id');
         else
-            $loginNewperid = getSessionVar('id');
+            $loginNewPerid = getSessionVar('id');
     }
 
     // square order api steps
@@ -246,8 +255,9 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     //      ii. add taxes
     //  b. add line items
     //      i. assign which tax line items to ignore
-    //      ii. assign which discount line items to ignore
-    //      iii. skip over already complete items and not add them to the square order
+    //      ii. adjust net price for each line if the tax is inclusive
+    //      iii. assign which discount line items to ignore
+    //      iv. skip over already complete items and not add them to the square order
     //  c. create order
     //  add order id to return items
 
@@ -280,47 +290,17 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         $locationId = getConfValue('cc', 'location', null);
     }
 
-    // SDK 41, builds the parts then passes them into the body
-    // line items first
-    // then order
-    // then body
-
-    // SDK API Quick Reference: order lines (possible values from constructor)
-    //	$this->uid = $values['uid'] ?? null;
-    //	$this->name = $values['name'] ?? null;
-    //	$this->quantity = $values['quantity'];
-    //	$this->quantityUnit = $values['quantityUnit'] ?? null;  (leave out for 'each')
-    //	$this->note = $values['note'] ?? null;
-    //	$this->catalogObjectId = $values['catalogObjectId'] ?? null;  (NOT USED by ConTroll)
-    //	$this->catalogVersion = $values['catalogVersion'] ?? null;  (NOT USED by ConTroll)
-    //	$this->variationName = $values['variationName'] ?? null;  (NOT USED by ConTroll)
-    //	$this->itemType = $values['itemType'] ?? null;
-    //	$this->metadata = $values['metadata'] ?? null;
-    //	$this->modifiers = $values['modifiers'] ?? null;  (NOT USED by ConTroll)
-    //	$this->basePriceMoney = $values['basePriceMoney'] ?? null;
-    //	$this->variationTotalPriceMoney = $values['variationTotalPriceMoney'] ?? null;  (NOT USED by ConTroll)
-    //	$this->pricingBlocklists = $values['pricingBlocklists'] ?? null;    (Both discounts and taxes are in this item)
-    //	$this->appliedTaxes = $values['appliedTaxes'] ?? null;     (if scope Line, then input else computed)
-    //	$this->appliedDiscounts = $values['appliedDiscounts'] ?? null;     (if scope Line, then input else computed)
-    // fields only in the response/getOrder
-    //	$this->appliedTaxes = $values['appliedTaxes'] ?? null;     (Computed field by Square, R/O)
-    //	$this->appliedDiscounts = $values['appliedDiscounts'] ?? null;     (Computed field by Square, R/O)
-    //	$this->appliedServiceCharges = $values['appliedServiceCharges'] ?? null;     (Computed field by Square, R/O)
-    //	$this->grossSalesMoney = $values['grossSalesMoney'] ?? null;     (Computed field by Square, R/O)
-    //	$this->totalTaxMoney = $values['totalTaxMoney'] ?? null;     (Computed field by Square, R/O)
-    //	$this->totalDiscountMoney = $values['totalDiscountMoney'] ?? null;     (Computed field by Square, R/O)
-    //	$this->totalMoney = $values['totalMoney'] ?? null;     (Computed field by Square, R/O)
-    //	$this->totalServiceChargeMoney = $values['totalServiceChargeMoney'] ?? null;     (Computed field by Square, R/O)
-
     $orderLineitems = [];
     $orderDiscounts = [];
     $lineid = 0;
     $orderValue = 0;
+    $preTaxAmt = 0;
+    $notInPlan = 0;
+    $downPmt = 0;
     $planName = '';
     $planId = '';
-    $downPmt = '';
-    $nonPlanAmt = '';
-    $balanceDue = '';
+    $nonPlanAmt = 0;
+    $balanceDue = 0;
     $itemsBuilt = false;
     // taxList is an array by tax field id of taxfield, rate and label, it includes the default value from the config file if the db table is empty
     $hasTax = hasTaxRates();
@@ -334,7 +314,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     //  else (memberships + spaces):
     //      each membership is a line item
     //      each space is a line item
-    //      if a new plan is being set up, get the items from the plan that are paid, and those to defer
+    //      if a new plan is being set up, get the items from the plan that are paid, and those to defer,
+    //      and built tax lines for the taxes without saying it's tax, and not marking it deferred.
 
     if (array_key_exists('planPayment', $results))
         $planPayment = $results['planPayment'];
@@ -391,6 +372,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         ]);
         $orderLineitems[] = $item;
         $orderValue = $results['total'];
+        $preTaxAmt = $results['total'];
         $itemsBuilt = true;
     }
 
@@ -411,6 +393,10 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $priceType = $art['priceType'];
                 $quantity = $art['purQuantity'];
                 $amount = $art['amount'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust('artSales', $amount);
+                else
+                    $netAmount = $amount;
                 $notesData = cc_artSalesNotes($art, $results['payorId'], $results['transid']);
 
                 $item = new OrderLineItem([
@@ -421,7 +407,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
                     'basePriceMoney' => new Money([
-                        'amount' => round($amount * $currencyMultiplier / $quantity),
+                        'amount' => round($netAmount * $currencyMultiplier / $quantity),
                         'currency' => $currency,
                     ]),
                 ]);
@@ -430,7 +416,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     $item->setAppliedTaxes(buildSquareAppliedTaxArray('artSales', $lineid));
                 }
                 $orderLineitems[] = $item;
-                $orderValue += $art['amount'];
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         } else {
@@ -473,9 +460,10 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
             //$orderValue -= $results['discount'];
         }
 
+        $totalDiscountable = 0;
         if (array_key_exists('badges', $results) && is_array($results['badges']) && count($results['badges']) > 0) {
             $rowno = 0;
-            foreach ($results['badges'] as $badge) {
+            foreach ($results['badges'] as $ord => $badge) {
                 if (!array_key_exists('paid', $badge)) {
                     $badge['paid'] = 0;
                 }
@@ -510,20 +498,38 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 $notesData = cc_regNotes($badge, $planName, $results['transid'], $results['custid'], $regid, $rowno);
-                if (array_key_exists('balDue', $badge)) {
-                    $amount = round($badge['balDue'] * $currencyMultiplier);
-                } else if (array_key_exists('paid', $badge)) {
-                    $amount = round(($badge['price']-$badge['paid']) * $currencyMultiplier);
+                if (array_key_exists('balDue', $badge) && $badge['paid'] > 0) {
+                    $doInclusive = false;
+                    $amount = $badge['balDue'];
+                } else if ($badge['paid'] > 0) {
+                    $doInclusive = false;
+                    $amount = $badge['price'] - $badge['paid'];
                 } else {
-                    $amount = round($badge['price'] * $currencyMultiplier);
+                    $doInclusive = true;
+                    $amount = $badge['price'];
                 }
 
                 if (array_key_exists('complete_trans', $badge) && $badge['complete_trans'] > 0 && $amount == 0)
                     continue; // skip paid complete items in order for sending to square
 
+                if ($hasTax) {
+                    if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
+                        $badgeTaxable = 'taxableMem';
+                    } else {
+                        $badgeTaxable = 'nontaxMem';
+                    }
+                    if ($doInclusive)
+                        $netAmount = taxInclusiveAdjust($badgeTaxable, $amount);
+                    else
+                        $netAmount = $amount;
+                } else
+                    $netAmount = $amount;
+                $results['badges'][$ord]['netAmount'] = $netAmount;
+
+
                 $addMbr = str_contains(strtolower($badge['shortname']), 'membership') == false &&
                     ($badge['memType'] == 'full' || $badge['memType'] == 'oneday');
-                $itemName =  $badge['fname'] . ': ' . $badge['shortname'] .' ' . ($badge['ageshortname'] != 'All' ? $badge['ageshortname'] : '') .
+                $itemName = $badge['fname'] . ': ' . $badge['shortname'] . ' ' . ($badge['ageshortname'] != 'All' ? $badge['ageshortname'] : '') .
                     ($addMbr ? ' Mbr ' : ' ') . 'for ' . $fullname;
                 $item = new OrderLineItem ([
                     'itemType' => OrderLineItemItemType::Item->value,
@@ -533,19 +539,13 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
                     'basePriceMoney' => new Money([
-                        'amount' => $amount,
+                        'amount' => round($netAmount * $currencyMultiplier),
                         'currency' => $currency,
                     ]),
                 ]);
 
                 // apply taxes to badge memberships based on the taxable override flags for taxable vs. non taxable
-                if ($hasTax)  {
-                    if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
-                        $badgeTaxable = 'taxableMem';
-                    } else {
-                        $badgeTaxable = 'nontaxMem';
-                    }
-
+                if ($hasTax && array_key_exists('newplan', $results) && $results['newplan'] != 1) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     $taxArray = buildSquareAppliedTaxArray($badgeTaxable, $lineid);
                     if ($needTaxes == false)
@@ -554,42 +554,66 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
-                    if ($badge['inPlan'])
-                        $item->setAppliedDiscounts(array(new Square\Types\OrderLineItemAppliedDiscount([
+                    if ($badge['inPlan']) {
+                        $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
                             'uid' => 'planDeferment-' . $lineid,
                             'discountUid' => 'planDeferment',
                         ])));
+                    }
                 }
 
                 if ($couponDiscount &&
                     (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
                     $cat = $badge['memCategory'];
-                    if (in_array($cat, array('standard','supplement','upgrade','add-on', 'virtual'))) {
-                        $item->setAppliedDiscounts(array(new Square\Types\OrderLineItemAppliedDiscount([
+                    if (in_array($cat, array ('standard', 'supplement', 'upgrade', 'add-on', 'virtual'))) {
+                        $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
                             'uid' => 'couponDiscount-' . $lineid,
-                            'discountUid' => 'discount' ,
+                            'discountUid' => 'discount',
                         ])));
                     }
                 }
                 if ($managerDiscount &&
                     (!array_key_exists('status', $badge) || $badge['status'] == 'unpaid' || $badge['status'] == 'plan')) {
-                    $item->setAppliedDiscounts(array(new Square\Types\OrderLineItemAppliedDiscount([
+                    $item->setAppliedDiscounts(array (new Square\Types\OrderLineItemAppliedDiscount([
                         'uid' => 'managerDiscount-' . $lineid,
-                        'discountUid' => 'discount' ,
+                        'discountUid' => 'discount',
                     ])));
                 }
                 $orderLineitems[] = $item;
-                if (array_key_exists('balDue', $badge)) {
-                    $orderValue += $badge['balDue'];
-                } else if (array_key_exists('paid', $badge)) {
-                    $orderValue += $badge['price'] - $badge['paid'];
-                } else {
-                    $orderValue += $badge['price'];
-                }
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
                 $rowno++;
+
+                if ($hasTax && array_key_exists('newplan', $results) && $results['newplan'] == 1) {
+                    $taxArray = buildCCAppliedTaxArray($badgeTaxable);
+                    // build the tax line items as actual items for this item, as a separate line item without a deferment
+                    // the / 100 on the amount is to convert from percentage to decimal
+                    foreach ($taxArray as $taxline) {
+                        $lineTaxAmt = round($netAmount * $taxline['percentage'] / 100, 2);
+                        $notesData = cc_regTaxNotes($badge, $taxline, $results['transid'], $regid, $rowno);
+                        $item = new OrderLineItem ([
+                            'itemType' => OrderLineItemItemType::Item->value,
+                            'uid' => 'badge' . ($lineid + 1) . '-' . $taxline['taxUid'],
+                            'name' => mb_substr($itemName, 0, 64) . $taxline['taxName'],
+                            'quantity' => 1,
+                            'note' => $notesData['note'],
+                            'metadata' => $notesData['metadata'],
+                            'basePriceMoney' => new Money([
+                                'amount' => round($lineTaxAmt * $currencyMultiplier),
+                                'currency' => $currency,
+                            ]),
+                        ]);
+                        $orderLineitems[] = $item;
+                        $orderValue += $lineTaxAmt;
+                        $preTaxAmt += $lineTaxAmt;
+                        $lineid++;
+                        $rowno++;
+                    }
+                }
             }
         }
+
         if (array_key_exists('spaces', $results)) {
             foreach ($results['spaces'] as $spaceId => $space) {
                 $itemName = $space['description'] . ' of ' . $space['name'] . ' in ' . $space['regionName'] .
@@ -606,13 +630,20 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
                 $incCount = 0;
                 $addCount = 0;
-                foreach ($results['badges'] as $badge) {
+                foreach ($results['badges'] as $ord => $badge) {
                     if ($badge['memId'] == $space['includedMemId'])
                         $incCount++;
                     if ($badge['memId'] == $space['additionalMemId'])
                         $addCount++;
                 }
                 $notesData = cc_spaceNotes($space, $results['transid'], $incCount, $addCount);
+
+                $amount = $space['approved_price'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust($spaceType, $amount);
+                else
+                    $netAmount = $amount;
+                $results['badges'][$ord]['netAmount'] = $netAmount;
 
                 $item = new OrderLineItem([
                     'itemType' => OrderLineItemItemType::Item->value,
@@ -622,13 +653,13 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
                     'basePriceMoney' => new Money([
-                        'amount' => round($space['approved_price'] * $currencyMultiplier),
+                        'amount' => round($netAmount * $currencyMultiplier),
                         'currency' => $currency,
                     ]),
                 ]);
 
                 // apply taxes to spaces based on the space taxable flag
-                if ($hasTax)  {
+                if ($hasTax /*&& array_key_exists('newplan', $results) && $results['newplan'] != 1*/) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
                     $taxArray = buildSquareAppliedTaxArray($spaceType, $lineid);
@@ -638,7 +669,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 $orderLineitems[] = $item;
-                $orderValue += $space['approved_price'];
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         }
@@ -651,6 +683,10 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $itemName = 'Mail-in Fee for ' . $fee['name'];
                 $itemPrice = $fee['amount'];
                 $notesData = cc_mailFeeNotes($fee, $results['transid']);
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust('artShipping', $itemPrice);
+                else
+                    $netAmount = $itemPrice;
 
                 $item = new OrderLineItem([
                     'itemType' => OrderLineItemItemType::Item->value,
@@ -660,13 +696,13 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
                     'basePriceMoney' => new Money([
-                        'amount' => round($itemPrice * $currencyMultiplier),
+                        'amount' => round($netAmount * $currencyMultiplier),
                         'currency' => $currency,
-                        ]),
+                    ]),
                 ]);
 
                 // apply taxes to mail in fees based on the artShipping flag
-                if ($hasTax)  {
+                if ($hasTax) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
                     $taxArray = buildSquareAppliedTaxArray('artShipping', $lineid);
@@ -676,7 +712,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 $orderLineitems[] = $item;
-                $orderValue += $itemPrice;
+                $orderValue += $netAmount;
+                $preTaxAmt += $itemPrice;
                 $lineid++;
             }
         }
@@ -685,7 +722,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
             // deferment is total of the items - total of the payment
             $deferment = $orderValue - $results['total'];
-            $notesData = cc_newPlanNotes($planName, 'TBA', $nonPlanAmt, $downPmt, $balanceDue, $loginPerid, $loginNewperid, $results['transid']);
+            $notesData = cc_newPlanNotes($planName, 'TBA', $nonPlanAmt, $downPmt, $balanceDue, $loginPerid, $loginNewPerid, $results['transid']);
             // this is the down payment on a payment plan
             $item = new OrderLineItemDiscount ([
                 'uid' => 'planDeferment',
@@ -701,40 +738,6 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
             $orderDiscounts[] = $item;
         }
     }
-
-    // order (constructor array variables)
-    //	$this->id = $values['id'] ?? null;
-    //	$this->locationId = $values['locationId'];
-    //	$this->referenceId = $values['referenceId'] ?? null;
-    //	$this->source = $values['source'] ?? null;
-    //	$this->customerId = $values['customerId'] ?? null;
-    //	$this->lineItems = $values['lineItems'] ?? null;
-    //	$this->taxes = $values['taxes'] ?? null;
-    //	$this->discounts = $values['discounts'] ?? null;
-    //	$this->serviceCharges = $values['serviceCharges'] ?? null;
-    //	$this->fulfillments = $values['fulfillments'] ?? null;
-    //	$this->returns = $values['returns'] ?? null;
-    //	$this->returnAmounts = $values['returnAmounts'] ?? null;
-    //	$this->netAmounts = $values['netAmounts'] ?? null;
-    //	$this->roundingAdjustment = $values['roundingAdjustment'] ?? null;
-    //	$this->tenders = $values['tenders'] ?? null;
-    //	$this->refunds = $values['refunds'] ?? null;
-    //	$this->metadata = $values['metadata'] ?? null;
-    //	$this->createdAt = $values['createdAt'] ?? null;
-    //	$this->updatedAt = $values['updatedAt'] ?? null;
-    //	$this->closedAt = $values['closedAt'] ?? null;
-    //	$this->state = $values['state'] ?? null;
-    //	$this->version = $values['version'] ?? null;
-    //	$this->totalMoney = $values['totalMoney'] ?? null;
-    //	$this->totalTaxMoney = $values['totalTaxMoney'] ?? null;
-    //	$this->totalDiscountMoney = $values['totalDiscountMoney'] ?? null;
-    //	$this->totalTipMoney = $values['totalTipMoney'] ?? null;
-    //	$this->totalServiceChargeMoney = $values['totalServiceChargeMoney'] ?? null;
-    //	$this->ticketName = $values['ticketName'] ?? null;
-    //	$this->pricingOptions = $values['pricingOptions'] ?? null;
-    //	$this->rewards = $values['rewards'] ?? null;
-    //	$this->netAmountDueMoney = $values['netAmountDueMoney'] ?? null;
-
 
     $order = new Order([
         'locationId' => $locationId,
@@ -764,7 +767,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         $apiResponse = $client->orders->create($body);
         $order = $apiResponse->getOrder();
         $phpOrder = json_decode(json_encode($order), true);
-        if ($squareDebug & 14) sqcc_logObject('cc_square/Orders API order response', $order, $useLogWrite);
+        if ($squareDebug & 14) sqcc_logObject('cc_square/Orders API order response', $phpOrder, $useLogWrite, false);
     }
     catch (SquareApiException $e) {
         if ($cleanUpRegs)
@@ -791,7 +794,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                             $thisItemDiscount = $discount['applied_money']['amount'];
                         // now find the reg entry to match this item
                         $rowno = $item['metadata']['rowno'];
-                        $results['badges'][$rowno]['couponDiscount'] = $thisItemDiscount / $currencyMultiplier;
+                        $results['badges'][$rowno]['couponDiscount'] = round($thisItemDiscount / $currencyMultiplier, 2);
                         $results['badges'][$rowno]['coupon'] = $coupon['id'];
                     }
                 }
@@ -816,7 +819,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                             $results['badges'][$rowno]['paid'] = 0;
                         if (!array_key_exists('couponDiscount', $results['badges'][$rowno]))
                             $results['badges'][$rowno]['couponDiscount'] = 0;
-                        $results['badges'][$rowno]['couponDiscount'] += $thisItemDiscount / $currencyMultiplier;
+                        $results['badges'][$rowno]['couponDiscount'] += round($thisItemDiscount / $currencyMultiplier, 2);
                     }
                 }
             }
@@ -828,9 +831,11 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
      // need to pass back order id, total_amount, tax_amount,
     $rtn['order'] = $order;
     $rtn['items'] = $phpOrder['line_items'];
-    $rtn['preTaxAmt'] = $orderValue;
-    $rtn['discountAmt'] = $order->getTotalDiscountMoney()->getAmount() / $currencyMultiplier;
-    $rtn['taxAmt'] = $order->getTotalTaxMoney()->getAmount() / $currencyMultiplier;
+    $rtn['preTaxAmt'] = $preTaxAmt;
+    $rtn['netAmount'] = $orderValue;
+    $rtn['discountAmt'] = round($order->getTotalDiscountMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['taxAmt'] = round($order->getTotalTaxMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['taxAmount'] = $rtn['taxAmt'];
     // build the return array of taxes applied to the order
     $rtnTaxes = [];
     if ($needTaxes) {
@@ -839,16 +844,18 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
             $uid = $tax->getUid();
             $app = $tax->getAppliedMoney();
             $amt = $app->getAmount();
-            $rtnTaxes[$uid] = $amt / $currencyMultiplier;
+            $rtnTaxes[$uid] = round($amt / $currencyMultiplier, 2);
         }
     }
     $rtn['taxes'] = $rtnTaxes;
-    $rtn['totalAmt'] = $order->getTotalMoney()->getAmount() / $currencyMultiplier;
+    $rtn['totalAmt'] = round($order->getTotalMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['totalAmountDue'] = $rtn['totalAmt'];
     // load into the main rtn the items pay order needs directly
     $rtn['orderId'] = $order->getId();
     $rtn['version'] = $order->getVersion();
     $rtn['ccType'] = 'square';
     $rtn['source'] = $source;
+    $rtn['version'] = $order->getVersion();
     $rtn['customerId'] = $order->getCustomerId();
     $rtn['locationId'] = $order->getLocationId();
     $rtn['referenceId'] = $order->getReferenceId();
@@ -858,6 +865,110 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     if (array_key_exists('nonce', $results))
         $rtn['exhibits'] = $results['nonce'];
 
+    return $rtn;
+}
+
+// update the order for a new round amount, based on the change in selected payment type
+function cc_roundOrder($orderId, $roundAmt, $useLogWrite = false, $locationId = null) : array {
+    $source = 'cc_roundOrder';
+    $squareDebug = getConfValue('debug', 'square', 0);
+    $currency = cc_getCurrency();
+    $currencyMultiplier = get_currencyMultiplier($currency);
+
+    $fetchRtn = cc_fetchOrder($source, $orderId, $useLogWrite);
+    $oldOrder = $fetchRtn['order'];
+    $version = $oldOrder->getVersion();
+    $locationId = $oldOrder->getLocationId();
+    $order = null;
+    $rtn = array ();
+
+    if ($roundAmt == 0) {
+        $order = new Order([
+            'locationId' => $locationId,
+            'version' => $version,
+            'fields_to_clear' => ['service_charge']
+        ]);
+    } else if ($roundAmt > 0) {
+        $order = new Order([
+            'locationId' => $locationId,
+            'version' => $version,
+            'serviceCharges' => array(new OrderServiceCharge([
+                'uid' => 'cashRound',
+                'name' => 'Cash Rounding Adjustment',
+                'amountMoney' => new Money([
+                    'amount' => round($roundAmt * $currencyMultiplier),
+                    'currency' => $currency,
+                    ]),
+                'calculationPhase' => 'TOTAL_PHASE',
+                'taxable' => false,
+                ])),
+        ]);
+    }
+
+    if ($order) {
+        // build the order request from it's parts
+        $body = new UpdateOrderRequest([
+            'idempotencyKey' => guidv4(),
+            'orderId' => $orderId,
+            'order' => $order,
+        ]);
+
+        $client = new SquareClient(
+            token: getConfValue('cc', 'token'),
+            options: [
+                'baseUrl' => getConfValue('cc', 'env', 'unknown') == 'production' ?
+                    Environments::Production->value : Environments::Sandbox->value,
+            ]);
+
+        // pass order to square and get order id
+
+        try {
+            if ($squareDebug & 14) sqcc_logObject('cc_square/roundOrder API order update-body', $body, $useLogWrite);
+            $apiResponse = $client->orders->update($body);
+            $order = $apiResponse->getOrder();
+            $phpOrder = json_decode(json_encode($order), true);
+            if ($squareDebug & 14) sqcc_logObject('cc_square/roundOrder API order response', $phpOrder, $useLogWrite, false);
+        }
+        catch (SquareApiException $e) {
+            sqcc_logException($source, $e, 'Order API create order Exception', 'Order create failed', $useLogWrite);
+        }
+        catch (Exception $e) {
+            sqcc_logException($source, $e, 'Order API error while calling Square', 'Error connecting to Square', $useLogWrite);
+        }
+
+        // TODO need to determine what other items we need returned in rtn
+
+        // need to pass back order id, total_amount
+        $rtn['order'] = $order;
+        $rtn['discountAmt'] = round($order->getTotalDiscountMoney()->getAmount() / $currencyMultiplier, 2);
+        $rtn['taxAmt'] = round($order->getTotalTaxMoney()->getAmount() / $currencyMultiplier, 2);
+        // build the return array of taxes applied to the order
+        $rtnTaxes = [];
+        if ($rtn['taxAmt'] > 0) {
+            $taxAmounts = $order->getTaxes();
+            foreach ($taxAmounts as $tax) {
+                $uid = $tax->getUid();
+                $app = $tax->getAppliedMoney();
+                $amt = $app->getAmount();
+                $rtnTaxes[$uid] = round($amt / $currencyMultiplier, 2);
+            }
+        }
+
+        $rtn['taxes'] = $rtnTaxes;
+        $rtn['totalAmt'] = round($order->getTotalMoney()->getAmount() / $currencyMultiplier, 2);
+        $rtn['pretaxAmt'] = $rtn['totalAmt'] - ($rtn['discountAmt'] + $rtn['taxAmt']);
+        // load into the main rtn the items pay order needs directly
+        $rtn['orderId'] = $order->getId();
+        $rtn['version'] = $order->getVersion();
+        $rtn['ccType'] = 'square';
+        $rtn['source'] = $source;
+        $rtn['customerId'] = $order->getCustomerId();
+        $rtn['locationId'] = $order->getLocationId();
+        $rtn['referenceId'] = $order->getReferenceId();
+        $rtn['orderChanged'] = 1;
+    } else {
+        $rtn['orderChanged'] = 0;
+    }
     return $rtn;
 }
 
@@ -894,7 +1005,8 @@ function cc_cancelOrder($source, $orderId, $useLogWrite = false, $locationId = n
           if ($squareDebug & 12) sqcc_logObject('cc_square/Orders API order update-body', $body, $useLogWrite);
           $apiResponse = $client->orders->update($body);
           $order = $apiResponse->getOrder();
-          if ($squareDebug & 12) sqcc_logObject('cc_square-Orders API order update response', $order, $useLogWrite);
+          $phpOrder = json_decode(json_encode($order), true);
+          if ($squareDebug & 12) sqcc_logObject('cc_square-Orders API order update response', $phpOrder, $useLogWrite, false);
           $rtn = array();
           $rtn['order'] = $order;
           $rtn['state'] = $order->getState();
@@ -931,7 +1043,8 @@ function cc_fetchOrder($source, $orderId, $useLogWrite = false) : array {
         if ($squareDebug & 12) sqcc_logObject('cc_square/Orders API order create-', $body, $useLogWrite);
         $apiResponse = $client->orders->get($body);
         $order = $apiResponse->getOrder();
-        if ($squareDebug & 12) sqcc_logObject('cc_square-Orders API order response', $order, $useLogWrite);
+        $phpOrder = json_decode(json_encode($order), true);
+        if ($squareDebug & 12) sqcc_logObject('cc_square-Orders API order response', $phpOrder, $useLogWrite, false);
     }
     catch (SquareApiException $e) {
         sqcc_logException($source, $e, 'Order API create order Exception', 'Order fetch failed', $useLogWrite);
@@ -940,8 +1053,8 @@ function cc_fetchOrder($source, $orderId, $useLogWrite = false) : array {
         sqcc_logException($source, $e, 'Order API error while calling Square', 'Error connecting to Square', $useLogWrite);
     }
     $rtn = array();
-    $rtn['totalAmountDue'] = $order->getTotalMoney()->getAmount() / $currencyMultiplier;
-    $rtn['taxAmount'] = $order->getTotalTaxMoney()->getAmount() / $currencyMultiplier;
+    $rtn['totalAmountDue'] = round($order->getTotalMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['taxAmount'] = round($order->getTotalTaxMoney()->getAmount() / $currencyMultiplier, 2);
     // build the return array of taxes applied to the order
     $taxAmounts = $order->getTaxes();
     $rtnTaxes = [];
@@ -950,13 +1063,13 @@ function cc_fetchOrder($source, $orderId, $useLogWrite = false) : array {
             $uid = $tax->getUid();
             $app = $tax->getAppliedMoney();
             $amt = $app->getAmount();
-            $rtnTaxes[$uid] = $amt / $currencyMultiplier;
+            $rtnTaxes[$uid] = round($amt / $currencyMultiplier, 2);
         }
     }
     $rtn['taxes'] = $rtnTaxes;
-    $rtn['totalDiscountAmount'] = $order->getTotalDiscountMoney()->getAmount() / $currencyMultiplier;
-    $rtn['netAmountDue'] = $order->getNetAmountDueMoney()->getAmount() / $currencyMultiplier;
-    $rtn['netAmount'] = $order->getNetAmounts()->getTotalMoney()->getAmount() / $currencyMultiplier;
+    $rtn['totalDiscountAmount'] = round($order->getTotalDiscountMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['netAmountDue'] = round($order->getNetAmountDueMoney()->getAmount() / $currencyMultiplier, 2);
+    $rtn['netAmount'] = round($order->getNetAmounts()->getTotalMoney()->getAmount() / $currencyMultiplier, 2);
     $rtn['customerId'] = $order->getCustomerId();
     $rtn['order'] = $order;
 
@@ -969,6 +1082,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     $currency = cc_getCurrency();
     $currencyMultiplier = get_currencyMultiplier($currency);
     $squareDebug = getConfValue('debug', 'square', 0);
+    $client = null;
 
     $source = 'onlinereg';
     if (array_key_exists('source', $ccParams)) {
@@ -988,7 +1102,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
         if ($userType == 'p')
             $loginPerid = getSessionVar('id');
         else
-            $loginNewperid = getSessionVar('id');
+            $loginNewPerid = getSessionVar('id');
     }
     // sanitize the email address to avoid empty and refused
     if ($buyer['email'] == '/r' || $buyer['email'] == null)
@@ -1004,6 +1118,90 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     }
     $buyerSuppliedMoney = $ccParams['total'] + $change;
     $paymentType = 'credit';
+    $paymentIds = [];
+    if (array_key_exists('newplan', $ccParams)) {
+        $newPlan = $ccParams['newPlan'];
+    } else {
+        $newPlan = 0;
+    }
+
+    $autoComplete = true;
+    // first pay the rounding adjustment if the order type is cash and its a round down
+    if ($sourceId == 'CASH' && array_key_exists('cashAmountRounded', $ccParams) && $ccParams['cashAmountRounded'] < 0) {
+        $autoComplete = false;
+        $pbodyArgs = array(
+            'idempotencyKey' => guidv4(),
+            'sourceId' => 'EXTERNAL',
+            'amountMoney' => new Money([
+                'amount' => round(-$ccParams['cashAmountRounded'] * $currencyMultiplier),
+                'currency' => $currency,
+            ]),
+            'orderId' => $ccParams['orderId'],
+            'autocomplete' => $autoComplete,
+            'locationId' => $ccParams['locationId'],
+            'referenceId' => $con['id'] . '-' . $ccParams['transid'] . '-cr-' . time(),
+            'note' => "$source Cash Rounding Adjustment",
+        );
+        if ($buyer['email'] != '')
+            $pbodyArgs['buyerEmailAddress'] = $buyer['email'];
+        if ($buyer['phone'] != '') {
+            $phone = phoneNumberNormalize($buyer);
+            if ($phone != '')
+                $pbodyArgs['buyerPhoneNumber'] = $phone;
+        }
+        $pbodyArgs['externalDetails'] = new Square\Types\ExternalPaymentDetails([
+            'type' => 'OTHER',
+            'source' => 'Cash Rounding',
+        ]);
+        $pbody = new CreatePaymentRequest($pbodyArgs);
+
+        if ($client === null) {
+            $client = new SquareClient(
+                token: getConfValue('cc', 'token'),
+                options: [
+                    'baseUrl' => getConfValue('cc', 'env', 'unknown') == 'production' ?
+                        Environments::Production->value : Environments::Sandbox->value,
+                ]);
+        }
+
+        try {
+            if ($squareDebug & 14) sqcc_logObject('cc_square-Payments API create-pbody', $useLogWrite);
+            $apiResponse = $client->payments->create($pbody);
+            $payment = $apiResponse->getPayment();
+            $phpPayment = json_decode(json_encode($payment), true);
+            if ($squareDebug & 14) sqcc_logObject('cc_Square-Payments API Response', $phpPayment, $useLogWrite, false);
+            $paymentIds[] = $payment->getId();
+        }
+        catch (SquareApiException $e) {
+            web_error_log('Payment Square API Exception: ' . $e->getMessage());
+            $ebody = json_decode($e->getBody(),true);
+            $errors = $ebody['errors'];
+            if ($errors) {
+                if ($squareDebug) sqcc_logObject('cc_square/Payment returned non-success-errors', $errors, $useLogWrite);
+                foreach ($errors as $error) {
+                    $cat = $error['category'];
+                    $code = $error['code'];
+                    $detail = $error['detail'];
+                    if ($useLogWrite) {
+                        logWrite('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
+                    }
+                    web_error_log('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
+                    $msg = $code;
+                    if ($useLogWrite) {
+                        logWrite('Square cash adjustment payment error for ' . $ccParams['transid'] . " of $msg");
+                    }
+                    web_error_log('Square cash adjustment payment error for ' . $ccParams['transid'] . " of $msg");
+                    ajaxSuccess(array ('status' => 'error', 'data' => "Payment Error: $msg", 'restoreBtn' => 1,));
+                    exit();
+                }
+            }
+            ajaxSuccess(array ('status' => 'error', 'data' => 'Error: Error connecting to Square'));
+            exit();
+        }
+        catch (Exception $e) {
+            sqcc_logException($source, $e, 'Payment API error while calling Square', 'Error connecting to Square', $useLogWrite);
+        }
+    }
 
     // nonce = card id if card, CASH or EXTERNAL (check, other credit card clearer)
     $pbodyArgs = array(
@@ -1014,7 +1212,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
             'currency' => $currency,
             ]),
         'orderId' => $ccParams['orderId'],
-        'autocomplete' => true,
+        'autocomplete' => $autoComplete,
         'locationId' => $ccParams['locationId'],
         'referenceId' => $con['id'] . '-' . $ccParams['transid'] . '-' . time(),
         'note' => "$source payment from " . $ccParams['source'],
@@ -1057,18 +1255,22 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
 
     $pbody = new CreatePaymentRequest($pbodyArgs);
 
-    $client = new SquareClient(
-        token: getConfValue('cc', 'token'),
-        options: [
-            'baseUrl' => getConfValue('cc', 'env', 'unknown') == 'production' ?
-                Environments::Production->value : Environments::Sandbox->value,
-    ]);
+    if ($client === null) {
+        $client = new SquareClient(
+            token: getConfValue('cc', 'token'),
+            options: [
+                'baseUrl' => getConfValue('cc', 'env', 'unknown') == 'production' ?
+                    Environments::Production->value : Environments::Sandbox->value,
+            ]);
+    }
 
     try {
-        if ($squareDebug & 14) sqcc_logObject('cc_square-Payments API create-pbody', $useLogWrite);
+        if ($squareDebug & 14) sqcc_logObject('cc_square-Payments API create-pbody', $pbody, $useLogWrite);
         $apiResponse = $client->payments->create($pbody);
         $payment = $apiResponse->getPayment();
-        if ($squareDebug & 14) sqcc_logObject('cc_Square-Payments API Response', $payment, $useLogWrite);
+        $phpPayment = json_decode(json_encode($payment), true);
+        if ($squareDebug & 14) sqcc_logObject('cc_Square-Payments API Response', $phpPayment, $useLogWrite, false);
+        $paymentIds[] = $payment->getId();
     }
     catch (SquareApiException $e) {
         web_error_log('Payment Square API Exception: ' . $e->getMessage());
@@ -1095,6 +1297,10 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                     case 'ADDRESS_VERIFICATION_FAILURE':
                         $msg = 'Address Verification Failure: Zip Code';
                         break;
+                    case 'CARD_TOKEN_USED':
+                        $msg = 'You have submitted this credit card more than once for this payment.<br/>' .
+                            'Please press "Cancel" to cancel this payment and try the payment again.';
+                        break;
                     case 'INVALID_EXPIRATION':
                         $msg = 'Authorization error: Invalid Expiration Date';
                         break;
@@ -1102,9 +1308,9 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
                         $msg = $code;
                 }
                 if ($useLogWrite) {
-                    logWrite('Square card payment error for ' . $ccParams['transid'] . " of $msg");
+                    logWrite('Square payment error for ' . $ccParams['transid'] . " of $msg");
                 }
-                web_error_log('Square card payment error for ' . $ccParams['transid'] . " of $msg");
+                web_error_log('Square payment error for ' . $ccParams['transid'] . " of $msg");
 
                 if ($cleanUpRegs)
                     cleanRegs($ccParams['badges'], $ccParams['transid']);
@@ -1125,7 +1331,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     $id = $payment->getId();
     $status = $payment->getStatus();
     if ($sourceId == 'CARD') {
-        $approved_amt = ($payment->getApprovedMoney()->getAmount()) / $currencyMultiplier;
+        $approved_amt = round(($payment->getApprovedMoney()->getAmount()) / $currencyMultiplier, 2);
         $last4 = $payment->getCardDetails()->getCard()->getLast4();
         $auth = $payment->getCardDetails()->getAuthResultCode();
     } else {
@@ -1150,18 +1356,68 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
         $category = 'reg';
     }
 
+    // now if not newplan and autocomplete wasnt set, do a pay order call
+    if ($newPlan == 0 && !$autoComplete) {
+        $payRequest = new PayOrderRequest([
+            'idempotencyKey' => guidv4(),
+            'orderId' => $ccParams['orderId'],
+            'paymentIds' => $paymentIds,
+        ]);
+
+        try {
+            if ($squareDebug & 14) sqcc_logObject('cc_square-Payments API order payment request', $payRequest, $useLogWrite);
+            $apiResponse = $client->orders->pay($payRequest);
+            $payResponse = $apiResponse->getOrder();
+            $phpPayResponse =  json_decode(json_encode($payResponse), true);
+            if ($squareDebug & 14) sqcc_logObject('cc_Square-Payments API order payment Response', $phpPayResponse, $useLogWrite, false);
+        }
+        catch (SquareApiException $e) {
+            web_error_log('Payment Square API Exception: ' . $e->getMessage());
+            $ebody = json_decode($e->getBody(),true);
+            $errors = $ebody['errors'];
+            if ($errors) {
+                if ($squareDebug) sqcc_logObject('cc_square/payrequest returned non-success-errors', $errors, $useLogWrite);
+                foreach ($errors as $error) {
+                    $cat = $error['category'];
+                    $code = $error['code'];
+                    $detail = $error['detail'];
+                    if ($useLogWrite) {
+                        logWrite('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
+                    }
+                    web_error_log('Transid: ' . $ccParams['transid'] . " Cat: $cat: Code $code, Detail: $detail");
+                    $msg = $code;
+                    if ($useLogWrite) {
+                        logWrite('Square pay request error for ' . $ccParams['transid'] . " of $msg");
+                    }
+                    web_error_log('Square pay request error for ' . $ccParams['transid'] . " of $msg");
+                    ajaxSuccess(array ('status' => 'error', 'data' => "Payment Error: $msg", 'restoreBtn' => 1,));
+                    exit();
+                }
+            }
+            ajaxSuccess(array ('status' => 'error', 'data' => 'Error: Error connecting to Square'));
+            exit();
+        }
+        catch (Exception $e) {
+            sqcc_logException($source, $e, 'Payment API error while calling Square', 'Error connecting to Square', $useLogWrite);
+        }
+    }
+
+    //
+
     $rtn = array();
-    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'tax', 'amount',
+    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'netAmount', 'tax', 'amount',
         'txn_time', 'cc','nonce','cc_txn_id','cc_approval_code','receipt_url','status','receipt_id', 'ccPaymentId','cashier');
-    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd',
+    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd', 'd',
             's', 's', 's', 's', 's', 's', 's', 's', 's', 'i');
-    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'], $ccParams['taxAmt'], $approved_amt,
+    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'],
+        $ccParams['netAmount'], $ccParams['taxAmt'], $approved_amt,
         $txtime,$last4,$ccParams['nonce'],$id,$auth,$receipt_url,$status,$receipt_number, $id, $loginPerid);
     $rtn['url'] = $receipt_url;
     $rtn['rid'] = $receipt_number;
     $rtn['payment'] = $payment;
     $rtn['paymentType'] = $paymentType;
     $rtn['preTaxAmt'] = $ccParams['preTaxAmt'];
+    $rtn['netAmount'] = $ccParams['netAmount'];
     $rtn['taxAmt'] = $ccParams['taxAmt'];
     $rtn['auth'] = $auth;
     $rtn['paymentId'] = $id;
@@ -1198,7 +1454,7 @@ function cc_getPayment($source, $paymentid, $useLogWrite = false) : array {
         if ($squareDebug & 14) sqcc_logObject('cc_square/Payments API get payment-body', $body, $useLogWrite);
         $apiResponse = $client->payments->get($body);
         $payment = json_decode(json_encode($apiResponse->getPayment()), true);
-        if ($squareDebug & 14) sqcc_logObject('Payments API get payment', $payment, $useLogWrite);
+        if ($squareDebug & 14) sqcc_logObject('Payments API get payment', $payment, $useLogWrite, false);
     }
     catch (SquareApiException $e) {
         sqcc_logException($source, $e, 'Payments API get payment Exception', 'get payment failed', $useLogWrite);
@@ -1210,13 +1466,15 @@ function cc_getPayment($source, $paymentid, $useLogWrite = false) : array {
     return $payment;
 }
 
-function sqcc_logObject($message, $objArray, $useLogWrite = false) : void {
-    $response = json_encode($objArray);
-    $response = json_decode($response, true);
+function sqcc_logObject($message, $objArray, $useLogWrite = false, $doJson = true) : void {
+    if ($doJson) {
+        $response = json_encode($objArray);
+        $objArray = json_decode($response, true);
+    }
     if ($useLogWrite) {
-        labeled_logWrite($message, $response);
+        labeled_logWrite($message, $objArray);
     } else {
-        labeled_error_log($message, $response);
+        labeled_error_log($message, $objArray);
     }
 }
 

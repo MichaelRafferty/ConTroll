@@ -103,14 +103,28 @@ $config_vars['defaultCountry'] = $defaultCountry;
     <div class="row">
         <div class="col-sm-12 p-0">
 <?php
-$logoImage = getConfValue('reg', 'logoimage');
+$logoImage = getConfValue('vendor', $portalType . 'LogoImage', '');
 if ($logoImage != '') {
-    $altString = getConfValue('reg', 'logoalt', 'Logo');
-    ?>
-                <img class="img-fluid" src="images/<?php echo $logoImage; ?>" alt="<?php echo $altString; ?>"/>
+    $altString = getConfValue('vendor', $portalType . 'Logoalt', 'Logo');
+}
+$logoText = getConfValue('vendor', $portalType . 'LogoText', null);
+if ($logoImage == '') {
+    // get the default for the system if not overridden
+
+    $logoImage = getConfValue('reg', 'logoimage');
+    if ($logoImage != '') {
+        $altString = getConfValue('reg', 'logoalt', 'Logo');
+    }
+}
+if ($logoText == null)
+    $logoText = getConfValue('reg', 'logotext', null);
+if ($logoImage != '') {
+?>
+            <img class="img-fluid" src="images/<?php echo $logoImage; ?>" alt="<?php echo $altString; ?>"/>
 <?php
 }
-echo getConfValue('reg', 'logotext');
+if ($logoText !== null)
+    echo $logoText;
 ?>
         </div>
     </div>
@@ -333,8 +347,8 @@ SELECT ert.portalType, ert.requestApprovalRequired, ert.purchaseApprovalRequired
 FROM exhibitsRegionTypes ert
 JOIN exhibitsRegions er ON er.regionType = ert.regionType
 JOIN exhibitsRegionYears ery ON er.id = ery.exhibitsRegion
-LEFT OUTER JOIN memList mi ON (ery.includedMemId = mi.id)
-LEFT OUTER JOIN memList ma ON (ery.additionalMemId = ma.id)
+LEFT OUTER JOIN memListFull mi ON (ery.includedMemId = mi.id)
+LEFT OUTER JOIN memListFull ma ON (ery.additionalMemId = ma.id)
 WHERE ery.conid = ? AND ert.portalType = ? AND ert.active = 'Y'
 ORDER BY er.sortorder;
 EOS;
@@ -474,6 +488,11 @@ $ageOptions = '<option value="">--Select Age Bracket--</option>' . PHP_EOL;
 foreach ($ageList as $age) {
     $ageOptions .= '<option value="' . escape_quotes($age['ageType']) . '">' . $age['shortname'] . ' ['.$age['label'] . ']</option>' . PHP_EOL;
 }
+
+loadCustomText('profile', 'profile', getConfValue('global', 'customText'), 'production', true);
+$emergencyContactDesc = returnCustomText('profile/emergencyContact', 'profile/profile/');
+$config_vars['emergencyContactDesc'] = $emergencyContactDesc;
+
 $policies = getPolicies();
 if ($policies != null && count($policies) > 0) {
     loadCustomText('exhibitor', 'profile', getConfValue('vendor', 'customtext', 'production'), true);
@@ -558,15 +577,18 @@ EOS;
 <?php   }
 
     $pastItemsQ = <<<EOS
-SELECT conid, count(*) AS itemCount
-FROM artItems
-WHERE conid >= ? AND conid <= ?
+SELECT a.conid, count(*) AS itemCount
+FROM artItems a
+JOIN exhibitorRegionYears ery ON ery.id = a.exhibitorRegionYearId
+JOIN exhibitorYears ey ON ey.id = ery.exhibitorYearId
+WHERE a.conid >= ? AND a.conid <= ? AND ey.exhibitorId = ?
 GROUP BY conid
 HAVING count(*) > 0
 ORDER BY conid DESC;
 EOS;
+
+//  what sections do we show for each space that exists, only show the ones they have access to.
     foreach ($region_list as $id => $region) {
-        // check if they already have paid space, if so, offer to show them the receipt
         $paid = 0;
         $requested = 0;
         $approved = 0;
@@ -577,16 +599,6 @@ EOS;
         $regionName = $region['name'];
         $foundSpace = false;
 
-        // see if they have past conid's with artItems
-        $pastItemR = dbSafeQuery($pastItemsQ, 'ii', array($minConid, $conid));
-        $pastYears = [];
-        if ($pastItemR !== false) {
-            while ($pastItem = $pastItemR->fetch_row()) {
-                $pastYears[] = $pastItem[0];
-            }
-            $pastItemR->free();
-        }
-
         if (array_key_exists($regionYearId, $space_list)) {
             foreach ($space_list[$regionYearId] as $spaceId => $space) {
                 if ($space['exhibitsRegionYear'] != $region['id'])
@@ -596,7 +608,6 @@ EOS;
                 $foundSpace = true;
                 if (array_key_exists($space['id'], $exhibitorSpaceList)) {
                     $exhibitorSpace = $exhibitorSpaceList[$space['id']];
-
 
                     if ($exhibitorSpace !== null) {
                         $exhibitorSpaces[$space['id']] = $exhibitorSpace;
@@ -609,7 +620,6 @@ EOS;
                         if ($exhibitorSpace['item_purchased'] != null)
                             $paid++;
                     }
-
                 }
             }
         }
@@ -695,25 +705,37 @@ EOS;
             </div>
         </div>
 <?php
-        if ($portalType == 'artist' &&  count($pastYears) > 0) {
-            echo <<<EOS
+        if ($portalType == 'artist') {
+            // see if they have past conid's with artItems, compute the regionyearid for that past year
+            $pastItemR = dbSafeQuery($pastItemsQ, 'iii', array($minConid, $conid, $exhibitor));
+            $pastYears = [];
+            if ($pastItemR !== false) {
+                while ($pastItem = $pastItemR->fetch_row()) {
+                    $pastYears[] = $pastItem[0];
+                }
+                $pastItemR->free();
+            }
+
+            if (count($pastYears) > 0) {
+                echo <<<EOS
         <div class="row mt-1">
 EOS;
-            foreach ($pastYears as $year) {
-                if ($year == $conid)
-                    $name = "Current Year";
-                else
-                    $name = "$conname $year";
-                echo <<<EOS
+                foreach ($pastYears as $year) {
+                    if ($year == $conid)
+                        $name = "Current Year";
+                    else
+                        $name = "$conname $year";
+                    echo <<<EOS
             <div class="col-sm-auto p-1">
                 <button class='btn btn-primary m-1' onclick="auctionItemRegistration.printSheets('control', $regionYearId, $year); return false;">Print Control Sheet 
                 for $name</button>
             </div>
 EOS;
-            }
-            echo <<<EOS
+                }
+                echo <<<EOS
         </div>
 EOS;
+            }
         }
     }
 ?>

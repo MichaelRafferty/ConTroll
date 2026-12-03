@@ -59,7 +59,7 @@ if (is_numeric($findPattern)) {
     $mQ = <<<EOS
 WITH perids AS (
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2, p.legalName, p.pronouns, 
-        p.address, p.addr_2, p.city, p.state, p.zip, p.country,  
+        p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact,
         p.creation_date, p.update_date, p.active, p.banned, p.open_notes, p.admin_notes, p.deceased, p.formerGoH,
         p.managedBy, p.managedByNew, p.lastverified, p.managedreason, p.currentAgeType, p.currentAgeConId, p.fullName, p.fullAddr,
         REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(IFNULL(p.phone, ''))), ')', ''), '(', ''), '-', ''), ' ', '') AS phoneCheck,
@@ -69,7 +69,8 @@ WITH perids AS (
             WHEN mp.id IS NOT NULL THEN mp.id
             ELSE NULL
         END AS managerId,
-        GROUP_CONCAT(DISTINCT TRIM(CONCAT(CASE WHEN m.conid = ? THEN '' ELSE m.conid END, ' ', m.label)) ORDER BY m.id SEPARATOR ', ') AS memberships,
+        IFNULL(GROUP_CONCAT(DISTINCT TRIM(
+            CONCAT(CASE WHEN m.conid = ? THEN '' ELSE m.conid END, ' ', m.label)) ORDER BY m.id SEPARATOR ', '), '') AS memberships,
         COUNT(IF(m.memCategory = 'managed', 1, NULL)) AS hasManagedReg
     FROM perinfo p
     $excludeJoin
@@ -78,7 +79,7 @@ WITH perids AS (
     LEFT OUTER JOIN memList m ON (r.memId = m.id AND m.conid in (?, ?))
     WHERE p.id = ? $excludeFree $excludeMerge
     GROUP BY p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2, p.legalName, p.pronouns, 
-        p.address, p.addr_2, p.city, p.state, p.zip, p.country, 
+        p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact,
         p.creation_date, p.update_date, p.active, p.banned, p.open_notes, p.admin_notes, p.deceased, p.formerGoH,
         p.managedBy, p.managedByNew, p.lastverified, p.managedreason, phoneCheck, fullName, manager, managerId
 ), his AS (
@@ -118,7 +119,7 @@ EOS;
     $mQ = <<<EOS
 WITH per AS (
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2, p.legalName, p.pronouns, 
-    p.address, p.addr_2, p.city, p.state, p.zip, p.country,
+    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact,
     p.creation_date, p.update_date,  p.active, p.banned, p.open_notes, p.admin_notes, p.deceased, p.formerGoH,
     p.managedBy, p.managedByNew, p.lastverified, p.managedreason, p.currentAgeType, p.currentAgeConId, p.fullName, p.fullAddr,
     REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(p.phone)), ')', ''), '(', ''), '-', ''), ' ', '') AS phoneCheck,
@@ -128,7 +129,8 @@ SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p
         WHEN mp.id IS NOT NULL THEN mp.id
         ELSE NULL
     END AS managerId,
-    GROUP_CONCAT(DISTINCT TRIM(CONCAT(CASE WHEN m.conid = ? THEN '' ELSE m.conid END, ' ', m.label)) ORDER BY m.id SEPARATOR ', ') AS memberships
+    IFNULL(GROUP_CONCAT(DISTINCT TRIM(
+        CONCAT(CASE WHEN m.conid = ? THEN '' ELSE m.conid END, ' ', m.label)) ORDER BY m.id SEPARATOR ', '), '') AS memberships
 FROM perinfo p
 $excludeJoin
 LEFT OUTER JOIN perinfo mp ON (p.managedBy = mp.id)
@@ -136,7 +138,7 @@ LEFT OUTER JOIN reg r  ON (r.perid = p.id AND r.status IN ('paid', 'unpaid', 'pl
 LEFT OUTER JOIN memList m ON (r.memId = m.id AND m.conid in (?, ?))
 WHERE 1=1  $excludeFree $notMerge $excludeMerge
 GROUP BY p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2, p.legalName, p.pronouns, 
-    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.banned, p.deceased, p.formerGoH,
+    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, p.banned, p.deceased, p.formerGoH,
     p.creation_date, p.update_date, p.active, p.open_notes,
     p.managedBy, p.managedByNew, p.lastverified, p.managedreason, phoneCheck, fullName, manager, managerId
 ), perids AS (

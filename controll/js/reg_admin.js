@@ -71,6 +71,10 @@ var editMemSelect = null;
 var editOrigMemlabel = null;
 var editNewPrice = null;
 var editOrigPrice = null;
+var editNewNetPrice = null;
+var editNewTotalTax = null;
+var editOrigNetPrice = null;
+var editOrigTotalTax = null;
 var editNewRegPrice = null;
 var editNewPaid = null;
 var editOrigPaid = null;
@@ -116,7 +120,11 @@ window.onload = function initpage() {
         editMemSelect = document.getElementById("edit_memSelect");
         editOrigMemlabel = document.getElementById("edit_origMemLabel");
         editNewPrice = document.getElementById("edit_newPrice");
+        editNewNetPrice = document.getElementById("edit_newNetPrice");
+        editNewTotalTax = document.getElementById("edit_newTotalTax");
         editOrigPrice = document.getElementById("edit_origPrice");
+        editOrigNetPrice = document.getElementById("edit_origNetPrice");
+        editOrigTotalTax = document.getElementById("edit_origTotalTax");
         editNewRegPrice = document.getElementById("edit_newRegPrice");
         editNewPaid = document.getElementById("edit_newPaid");
         editOrigPaid = document.getElementById("edit_origPaid");
@@ -158,6 +166,15 @@ window.onload = function initpage() {
         });
     }
     fileManager = new FileManager();
+
+    // get listeners for price break time series key press
+    for (let i = 0; i < 9; i++) {
+        let cell = document.getElementById("EMLTS" + i + "_Price");
+        if (cell)
+            cell.addEventListener("keydown", enterPressedPrice);
+        else
+            console.log("Cell not found: EMLTS" + i + "_Price");
+    }
 }
 
 // filters for RegistrationList
@@ -529,29 +546,46 @@ function actionbuttons(cell, formatterParams, onRendered) {
     let paid = data.paid;
     let ncount = data.ncount;
     let hcount = data.hcount;
+    let npid = data.newperson_id;
+    let mgr = data.manager;
+    let mgrType = data.managedByType;
     let complete_trans = data.complete_trans;
     let index = cell.getRow().getIndex();
 
     let btns = "";
     if (limitConid >= (conid - config.rolloverYears) && limitConid < (conid + 1) && perid > 0) {
         btns += '<button class="btn btn-secondary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
-            ' onclick="changeReg(' + index + ')">Chgs</button>';
+            ' onclick="changeReg(' + index + ')">C</button>';
     }
 
     // receipt button
-    if (paid > 0)
+    if (complete_trans > 0)
         btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
-            ' onclick="receipt(' + index + ')">Rcpt</button>';
+            ' onclick="receipt(' + index + ')">R</button>';
 
     // history button
     if (hcount > 0)
         btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
-            ' onclick="history(' + index + ')">Hist</button>';
+            ' onclick="history(' + index + ')">H</button>';
 
     // notes button
     if (ncount != null && ncount > 0)
+        btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
+            ' onclick="showRegNotes(' + index + ', true)">N</button>';
+
+    // edit person button
+    if (perid != null && perid > 0)
+        btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
+            ' onclick="editPerson(' + perid + ')">P</button>';
+    else if (npid != null && npid > 0) {
+        let nmgrNpid = 0;
+        if (mgr != null && mgr > 0 && mgrType == 'n') {
+            nmgrNpid = mgr;
+        }
+
         btns += '<button class="btn btn-primary" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;",' +
-            ' onclick="showRegNotes(' + index + ', true)">Notes</button>';
+            ' onclick="matchPerson(' + npid + ',' + nmgrNpid + ')">M</button>';
+    }
 
 return btns;
 }
@@ -598,15 +632,15 @@ function receipt_email(addrchoice) {
         data: data,
         success: function (data, textstatus, jqxhr) {
             if (data.error !== undefined) {
-                show_message(data.error, 'error');
+                show_message(data.error, 'error', 'receiptMessageDiv');
                 return;
             }
             checkRefresh(data);
             if (data.success !== undefined) {
-                show_message(data.success, 'success');
+                show_message(data.success, 'success', 'receiptMessageDiv');
             }
             if (data.warn !== undefined) {
-                show_message(data.warn, 'warn');
+                show_message(data.warn, 'warn', 'receiptMessageDiv');
             }
         },
         error: function (jqXHR, textStatus, errorThrown) {
@@ -877,8 +911,8 @@ function changeRegsData(data, rowdata) {
     </div>    
     <div class="row">
         <div class="col-sm-2 text-primary" style="text-align: right;">
-            <button class="btn btn-sm btn-secondary" onclick="changeEdit(` + rowdata.badgeId + ');"' + disableChanges + `>Edit</button>
-            <button class="btn btn-sm btn-secondary me-5" onclick="showRegNotes(` + rowdata.badgeId + `, false);">Add Note</button>
+            <button class="btn btn-sm btn-secondary" onclick="showRegNotes(\` + rowdata.badgeId + \`, false);">Add Note</button>
+            <button class="btn btn-sm btn-secondary me-5" onclick="changeEdit(` + rowdata.badgeId + ');"' + disableChanges + `>Edit</button>    
             <input type="checkbox" id="m-` + rowdata.badgeId + `" value="Y" checked>
         </div>
         <div class="col-sm-1 text-primary" style="text-align: right;">
@@ -930,8 +964,8 @@ function changeRegsData(data, rowdata) {
         html += `
     <div class="row mt-1">
         <div class="col-sm-2" style="text-align: right;">
-            <button class="btn btn-sm btn-secondary" onclick="changeEdit(` + membership.id + ');"' + disableChanges + `>Edit</button>
-            <button class="btn btn-sm btn-secondary me-5" onclick="addNote(` + membership.id + `);">Add Note</button>
+            <button class="btn btn-sm btn-secondary" onclick="addNote(\` + membership.id + \`);">Add Note</button>
+            <button class="btn btn-sm btn-secondary me-5" onclick="changeEdit(` + membership.id + ');"' + disableChanges + `>Edit</button>
             <input type="checkbox" id="m-` + membership.id + `" value="Y">
         </div>
         <div class="col-sm-1" style="text-align: right;">
@@ -971,6 +1005,7 @@ function changeRegsData(data, rowdata) {
     </div>
 `;
     changeBodyDiv.innerHTML = html;
+    document.getElementById("editNote").value = '';
     changeModal.show();
 }
 
@@ -1324,8 +1359,8 @@ function changeRollover() {
 
         // now check the category
 
-        memCat = memLabelsIdx[changeItem.memId].memCategory;
-        memAge = memLabelsIdx[changeItem.memId].memAge;
+        memCat = memLabelsIdx[changeItem.memId + '-' + changeItem.mldId].memCategory;
+        memAge = memLabelsIdx[changeItem.memId + '-' + changeItem.mldId].memAge;
 
         if (allowRolloverCategories.indexOf(memCat) == -1) {
             message += "Cannot change " + changeItem.id + " as category " + memCat + " is not allowed to be rolled over<br/>";
@@ -1367,7 +1402,7 @@ function changeRollover() {
     for (let i = 0; i < memLabelsNext.length; i++) {
         let memItem = memLabelsNext[i];
         if (ageList[memItem.memAge]) {
-            if (allowRolloverCategories.indexOf(memItem.memCategory) >= 0) {
+            if (memItem.memCategory == memCat) {
                 memListSelect.push(memItem);
             }
         }
@@ -1377,9 +1412,11 @@ function changeRollover() {
     let optionList =  "    <option value='auto'>Auto: Auto Select New Registration for this row</option>\n";
 
     for (let i = 0; i < memListSelect.length; i++) {
-        optionList += '   <option value="' + memListSelect[i].id + '">' + memListSelect[i].id + ':' + memListSelect[i].memAge + '-' +
+        optionList += '   <option value="' + memListSelect[i].id + '-' + memListSelect[i].mdId + '">' +
+            memListSelect[i].id + ':' + memListSelect[i].memAge + '-' +
             memListSelect[i].memType + '-' + memListSelect[i].memCategory + ' ' +
-            currencyFmt.format(Number(memListSelect[i].price).toFixed(2)) + ' ' + memListSelect[i].shortname + "</option>\n";
+            currencyFmt.format(Number(memListSelect[i].price).toFixed(2)) + ' ' + memListSelect[i].shortname +
+            ' (' + memListSelect[i].startdate + ")</option>\n";
     }
     optionList += "    <option value=''>Do Not Create New Registration for this row</option>\n</select>\n";
     let html = ''
@@ -1415,7 +1452,7 @@ function changeRolloverExecute() {
     }
 
     if (numIds == 0) {
-        show_message('At least one membership needs to have a "Do Not Create" selection', 'error', 'changeMessageDiv');
+        show_message('At least one membership needs to have a non "Do Not Create" selection', 'error', 'changeMessageDiv');
         return;
     }
 
@@ -1596,23 +1633,34 @@ function changeEdit(badgeId) {
 
     currentIndex = badgeId;
     currentRow = registrationtable.getRow(badgeId).getData();
-    let curMemId = currentRow.memId;
-    ageList[memLabelsIdx[curMemId].memAge] = 1;
-
+    let curMemId = currentRow.memId.split('/');
+    let curMdId = null;
+    if (curMemId.length > 1)
+        curMdId = curMemId[1];
+    curMemId = curMemId[0];
+    ageList[memLabelsIdx[curMemId + '-' + curMdId].memAge] = 1;
 
     // build the select list, first the ones for this mem Age and All
     let memOptionList = '<select id="newMemId" onchange="changeEditRegChange();">' + "\n";
     for (let i = 0; i < memLabels.length; i++) {
         let memItem = memLabels[i];
+        // lock bundles out, they are not able to be expanded here
+        if (memItem.label.substring(0, 8) == 'Bundle: ')
+            continue;
         if (ageList[memItem.memAge]) {
-            memOptionList += '   <option value="' + memItem.id + '"' + (currentRow.memId == memItem.id ? ' selected' : '') + '>' +
+            memOptionList += '   <option value="' + memItem.id + '-' + memItem.mdId +  '"' +
+                ((curMemId == memItem.id && curMdId == memItem.mdId) ? ' selected' : '') + '>' +
             memItem.id + ':' + memItem.memAge + '-' + memItem.memType + '-' + memItem.memCategory + ' ' +
-                currencyFmt.format(Number(memItem.price).toFixed(2)) + ' ' + memItem.shortname + "</option>\n";
+                currencyFmt.format(Number(memItem.price).toFixed(2)) + ' ' + memItem.shortname +
+                ' (' + memItem.startdate + ")</option>\n";
         }
     }
     // now the rest of them
     for (let i = 0; i < memLabels.length; i++) {
         let memItem = memLabels[i];
+        // lock bundles out, they are not able to be expanded here
+        if (memItem.label.substring(0, 8) == 'Bundle: ')
+            continue;
         if (!ageList[memItem.memAge]) {
             memOptionList += '   <option value="' + memItem.id + '"' + (currentRow.memId == memItem.id ? ' selected' : '') +'>' +
             memItem.id + ':' + memItem.memAge + '-' + memItem.memType + '-' + memItem.memCategory + ' ' +
@@ -1640,6 +1688,14 @@ function changeEdit(badgeId) {
         editNewPaid.value = currentRow.paid == null ? '' : currentRow.paid;
     if (editOrigPaid)
         editOrigPaid.innerHTML = currentRow.paid == null ? '' : currentRow.paid;
+    if (editNewNetPrice)
+        editNewNetPrice.value = currentRow.netPrice == null ? '' : currentRow.netPrice;
+    if (editOrigNetPrice)
+        editOrigNetPrice.innerHTML = currentRow.netPrice == null ? '' : currentRow.netPrice;
+    if (editNewTotalTax)
+        editNewTotalTax.value = currentRow.totalTax == null ? '' : currentRow.totalTax;
+    if (editOrigTotalTax)
+        editOrigTotalTax.innerHTML = currentRow.totalTax == null ? '' : currentRow.totalTax;
     editNewCoupon.value = currentRow.coupon == null ? '' : currentRow.coupon;
     editOrigCoupon.innerHTML = currentRow.coupon == null ? '' : currentRow.coupon;
     editNewCouponDiscount.value = currentRow.couponDiscount == null ? '' : currentRow.couponDiscount;
@@ -1654,16 +1710,19 @@ function changeEdit(badgeId) {
 function changeEditRegChange() {
     let regItemId = document.getElementById("newMemId").value;
     if (regItemId != '') {
-        let newMemItem = memLabelsIdx[regItemId];
+        let regidparts = regItemId.split('-');
+        let newMemItem = memLabelsIdx[regidparts[0] + '-' + regidparts[1]];
         editNewRegPrice.innerHTML = newMemItem.price;
     }
 }
 
 // changeEditSave - validate the changes and save them
 function changeEditSave(override) {
-    let newMemId = document.getElementById("newMemId").value;
+    let newMemId = document.getElementById("newMemId").value.split('-');
     let newPrice = editNewPrice.value;
     let newPaid = null;
+    let newNetPrice = null;
+    let newTotalTax = null;
     let newCoupon = editNewCoupon.value;
     let newDiscount = editNewCouponDiscount.value;
     if (newDiscount == '')
@@ -1672,12 +1731,23 @@ function changeEditSave(override) {
     let newStatus = null;
     if (newStatusSelect)
         newStatus = document.getElementById('newStatus').value;
+    let editNote = document.getElementById('editNote').value;
 
     if (editNewPaid)
         newPaid = editNewPaid.value;
 
+    if (editNewNetPrice)
+        newNetPrice = editNewNetPrice.value;
+    if (editNewTotalTax)
+        newTotalTax = editNewTotalTax.value;
+
     if (newMemId == '')
-        newMemId = currentRow.memId;
+        newMemId = currentRow.memId.split('/');
+
+    newMdId = null;
+    if (newMemId.length > 1)
+        newMdId = newMemId[1];
+    newMemId = newMemId[0];
 
     editSaveOverride.hidden = true;
     if (override > 0) {
@@ -1687,7 +1757,7 @@ function changeEditSave(override) {
         let warnings = '';
         let numWarnings = 0;
         let balanceDue = 0;
-        if (config.finance == 1) {
+        if (config.finance == 1 && newStatus == 'paid') {
             balanceDue = +Number(Number(newPrice) - (Number(newPaid) + Number(newDiscount))).toFixed(2);
             if (newPrice != +Number(Number(newPaid) + Number(newDiscount)).toFixed(2)) {
                 warnings += 'Price of ' + newPrice + ' does not equal the sum of Paid + Coupon Discount of ' +
@@ -1696,13 +1766,13 @@ function changeEditSave(override) {
             }
         }
 
-        if (newPrice != Number(memLabelsIdx[newMemId].price)) {
-            warnings += 'Price of ' + newPrice + ' does not equal the registration item price of ' + memLabelsIdx[newMemId].price + '<br/>';
+        if (newPrice != Number(memLabelsIdx[newMemId + '-' + newMdId].price)) {
+            warnings += 'Price of ' + newPrice + ' does not equal the registration item price of ' + memLabelsIdx[newMemId + '-' + newMdId].price + '<br/>';
             numWarnings++;
         }
 
         if (Number(newDiscount) > 0 && newCoupon == '') {
-            warnings += 'Coupon Discount of ' + Number(newDiscoint) + 'is > 0, yet the coupon is blank<br/>';
+            warnings += 'Coupon Discount of ' + Number(newDiscount) + 'is > 0, yet the coupon is blank<br/>';
             numWarnings++;
         }
 
@@ -1735,14 +1805,26 @@ function changeEditSave(override) {
         id: currentRow.badgeId,
         new: {
             memId: newMemId,
+            mdId: newMdId,
             price: newPrice,
             paid: newPaid,
+            netPrice: newNetPrice,
+            totalTax: newTotalTax,
             coupon: newCoupon,
             couponDiscount: newDiscount,
             status: newStatus,
         },
+        note: editNote,
         source: config.source,
     };
+    // update current row memId to memId, mdId
+    let curMemId = currentRow.memId.split('/');
+    let curMdId = null;
+    if (curMemId.length > 1)
+        curMdId = curMemId[1];
+    curMemId = curMemId[0];
+    data.old.memId = curMemId;
+    data.old.mldId = curMdId;
     let script = 'scripts/regadmin_editReg.php';
     $.ajax({
         method: "POST",
@@ -1782,8 +1864,16 @@ function changeEditClose() {
     editNewRegPrice.innerHTML = '';
     if (editNewPaid)
         editNewPaid.value = '';
+    if (editNewNetPrice)
+        editNewNetPrice.value = '';
+    if (editNewTotalTax)
+        editNewTotalTax.value = '';
     if (editOrigPaid)
         editOrigPaid.innerHTML = '';
+    if (editOrigNetPrice)
+        editOrigNetPrice.innerHTML = '';
+    if (editOrigTotalTax)
+        editOrigTotalTax.innerHTML = '';
     editNewCoupon.value = '';
     editOrigCoupon.innerHTML = '';
     editNewCouponDiscount.value = '';
@@ -1807,6 +1897,62 @@ function draw_registrations(data) {
     }
     document.getElementById('tabPaginationDiv').innerHTML = '';
     document.getElementById('tabPaginationDiv').hidden = data.badges.length <= 25;
+    let columns = [
+        { title: "Action", formatter: actionbuttons, hozAlign:"left", headerSort: false, minWidth: 100, },
+        { title: "TID", field: "display_trans", hozAlign: "right",
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { title: "PID", field: "perid", width: 80, hozAlign: "right", formatter: this.idStatus,
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { title: "NPID", field: "newperson_id", width: 75, hozAlign: "right",
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { title: "Mgr", field: "manager", width: 80, hozAlign: "right",
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { field: "managedByType", visible: false,},
+        { title: "Full Name", field: "fullName", width: 200, headerSort: true, formatter: "textarea",
+            headerFilter: "textarea", headerFilterFunc: fullNameHeaderFilter, },
+        { title: "Badge Name", field: "badgename", width: 200, headerSort: true, headerFilter: "textarea", formatter: 'html', },
+        { title: "Email", field: "email_addr", headerSort: true, headerFilter: true },
+        { title: "Membership Type", field: "label", width: 200, headerSort: true, headerFilter: "textarea", formatter: "textarea" },
+        { title: "#pr", field: "pcount", minWidth: 50, hozAlign: "right",
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { title: "mId", field: "memId", hozAlign: "right",
+            headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
+        { title: "Price", field: "price", hozAlign: "right",
+            formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
+        { title: "Net<br/>Price", field: "price", hozAlign: "right", headerWordWrap: true,
+            formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, visible: config.finance == 1 },
+        { title: "Disc", field: "couponDiscount", hozAlign: "right",
+            formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
+        { title: "Paid", field: "paid", hozAlign: "right",
+            formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
+        { title: "Total<br/>Tax", field: "totalTax", hozAlign: "right", headerWordWrap: true,
+            formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, visible: config.finance == 1 },
+        { title: "Coupon", field: "name", headerSort: true, headerFilter: true, },
+        { title: "Status", field: "status", headerSort: true, headerFilter: true, },
+        { title: "Created", field: "create_date", headerSort: true, headerFilter: true,
+            headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: ''}, },
+        { title: "Changed", field: "change_date", headerSort: true, headerFilter: true,
+            headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'startdate'}, },
+        { field: "category", visible: false },
+        { field: "age", visible: false },
+        { field: "type", visible: false },
+        { field: "badgeId", visible: false },
+        { field: "conid", visible: false },
+        { field: "perid", visible: false },
+        { field: "create_trans", visible: false },
+        { field: "complete_trans", visible: false },
+        { field: "ncount", visible: false,},
+        { field: "hcount", visible: false,},
+        { field: "memCategory", visible: false,},
+        { field: "memType", visible: false,},
+        { field: 'first_name', visible: false,},
+        { field: 'middle_name', visible: false,},
+        { field: 'last_name', visible: false,},
+        { field: 'create_user', visible: false,},
+        { field: 'deceased', visible: false,},
+        { field: 'banned', visible: false,},
+        { field: 'updatedBy', visible: false,},
+    ];
     registrationtable = new Tabulator('#registration-table', {
         data: data.badges,
         layout: "fitDataTable",
@@ -1815,60 +1961,30 @@ function draw_registrations(data) {
         paginationSize: 25,
         paginationElement: document.getElementById('tabPaginationDiv'),
         paginationSizeSelector: [10, 25, 50, 100, 250, true], //enable page size select element with these options
-        columns: [
-            { title: "Action", formatter: actionbuttons, hozAlign:"left", headerSort: false },
-            { title: "TID", field: "display_trans", hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "PID", field: "perid", width: 80, hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "NPID", field: "newperson_id", width: 75, hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "Mgr", field: "manager", width: 80, hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "Full Name", field: "fullName", headerSort: true,
-                headerFilter: true, headerFilterFunc: fullNameHeaderFilter, },
-            { title: "Badge Name", field: "badgename", headerSort: true, headerFilter: true, formatter: 'html', },
-            { title: "Email", field: "email_addr", headerSort: true, headerFilter: true },
-            { title: "Membership Type", field: "label", width: 300, headerSort: true, headerFilter: true, },
-            { title: "#p", field: "pcount", hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "mId", field: "memId", hozAlign: "right",
-                headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter,  },
-            { title: "Price", field: "price", hozAlign: "right",
-                formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
-            { title: "Disc", field: "couponDiscount", hozAlign: "right",
-                formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
-            { title: "Paid", field: "paid", hozAlign: "right",
-                formatter: localeMoney, headerSort: true, headerFilter: true, headerFilterFunc:numberHeaderFilter, },
-            { title: "Coupon", field: "name", headerSort: true, headerFilter: true, },
-            { title: "Status", field: "status", headerSort: true, headerFilter: true, },
-            { title: "Created", field: "create_date", headerSort: true, headerFilter: true,
-                headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: ''}, },
-            { title: "Changed", field: "change_date", headerSort: true, headerFilter: true,
-                headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'startdate'}, },
-            { field: "category", visible: false },
-            { field: "age", visible: false },
-            { field: "type", visible: false },
-            { field: "badgeId", visible: false },
-            { field: "perid", visible: false },
-            { field: "create_trans", visible: false },
-            { field: "complete_trans", visible: false },
-            { field: "ncount", visible: false,},
-            { field: "hcount", visible: false,},
-            { field: "memCategory", visible: false,},
-            { field: "memType", visible: false,},
-            {field: 'first_name', visible: false,},
-            {field: 'middle_name', visible: false,},
-            {field: 'last_name', visible: false,},
-            {field: 'create_user', visible: false,},
-            {field: 'updatedBy', visible: false,},
-        ],
+        columns: columns,
         initialSort: [
             {column: "display_trans", dir: "desc" },
             {column: "change_date", dir: "desc" },
         ],
     });
     reglistDiv.hidden = false;
+}
+
+// tabulator formatter for the id field
+function idStatus(cell, formatterParams, onRendered) {
+    let deceased = cell.getRow().getData().deceased;
+    let banned = cell.getRow().getData().banned;
+    let value = cell.getValue();
+    let row = cell.getRow();
+    let element = row.getElement();
+    if (banned == 'Y') {
+        element.style.backgroundColor = '#FFC0C0'
+    } else if (deceased == 'Y') {
+        element.style.backgroundColor = '#FCFCC0';
+    } else {
+        element.style.backgroundColor = '';
+    }
+    return value;
 }
 
 // save off the data file
@@ -1894,10 +2010,10 @@ function draw(data, textStatus, jqXHR) {
     memLabelsIdx = {};
     memLabelsNextIdx = {};
     for (i = 0; i < memLabels.length; i++) {
-        memLabelsIdx[memLabels[i].id] = memLabels[i];
+        memLabelsIdx[memLabels[i].id + '-' + memLabels[i].mdId] = memLabels[i];
     }
     for (i = 0; i < memLabelsNext.length; i++) {
-        memLabelsNextIdx[memLabelsNext[i].id] = memLabelsNext[i];
+        memLabelsNextIdx[memLabelsNext[i].id + '-' + memLabelsNext[i].mdId] = memLabelsNext[i];
     }
     draw_stats(data);
     draw_registrations(data);
@@ -1905,36 +2021,47 @@ function draw(data, textStatus, jqXHR) {
 
 // ajax call to retrieve the starting set of data for the filters and the registration list
 function getData(style) {
-    if (style == 's') {
+    // full list has no search parameter, others can
+    if (style == 'f')
+        curRegListSearch = '';
+    else
         curRegListSearch = document.getElementById('regListSearch').value.trim();
+
+    // search list requires a search list
+    if (style == 's') {
         if (curRegListSearch.length == 0) {
             document.getElementById('regListSearch').style.backgroundColor = "#FFC107";
             return;
         }
     }
-    if (style == 'f')
-        curRegListSearch = '';
 
     document.getElementById('regListSearch').style.backgroundColor = "";
     clear_message();
     clearError();
     limitConid = document.getElementById('limitConid').value;
+    let postData = {
+        style: style,
+        action: 'badges',
+        search: curRegListSearch,
+        limitConid: limitConid,
+    };
+    if (style == 'c' || style == 'e') {
+        // pass object to a window.open via a post with json data
+       downloadRegList(style == 'c' ? 'csv' : 'xlsx', "scripts/regadmin_getBadges.php", postData);
+       return;
+    }
+
     $.ajax({
         url: "scripts/regadmin_getBadges.php",
         method: "POST",
-        data:   {
-            style: style,
-            action: 'badges',
-            search: curRegListSearch,
-            limitConid: limitConid,
-        },
+        data: postData,
         success: function (data, textStatus, jqXHR) {
             if (data.error !== undefined) {
                 show_message(data.error, 'error');
                 return;
             }
             checkRefresh(data);
-            if (data.success !== undefined) {
+            if (data.success !== undefined  && style != 'r') {
                 show_message(data.success, 'success');
             }
             if (data.warn !== undefined) {
@@ -1948,6 +2075,37 @@ function getData(style) {
             return false;
         }
     })
+}
+
+// do a download of the list only
+function downloadRegList(format, url, postdata) {
+    // create the form
+    let postjson = JSON.stringify(postdata);
+    let form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    // append it to the body
+    document.body.appendChild(form);
+    // what type of download
+    let field = document.createElement('input');
+    field.type = 'text';
+    field.name = 'format';
+    field.value = format;
+    form.appendChild(field);
+    field = document.createElement('input');
+    field.type = 'text';
+    field.name = 'postjson';
+    field.value = postjson;
+    form.appendChild(field);
+    field = document.createElement('input');
+    field.type = 'text';
+    field.name = 'action';
+    field.value = 'download';
+    form.appendChild(field);
+
+    // now open the window
+    form.submit();
+    document.body.removeChild(form);
 }
 
 function sendCancel() {
@@ -2201,17 +2359,22 @@ function deleteicon(cell, formattParams, onRendered) {
     return value;
 }
 
-function deleterow(e, row) {
-    let count = row.getCell("uses").getValue();
-    if (count == 0) {
-        row.getCell("to_delete").setValue(1);
-        row.getCell("uses").setValue('<span style="color:red;"><b>Del</b></span>');
-    }
-}
-
 // reg note items
 function addNote(regId) {
     showRegNotes(regId, false);
+}
+
+// action e (edit person)
+function editPerson(perid) {
+    window.open('people.php?perid=' + perid, '_blank');
+}
+
+function matchPerson(npid, nmgr) {
+    let url = 'people.php?newperid=' + npid;
+    if (nmgr > 0) {
+        url += '&newmgr=' + nmgr;
+    }
+    window.open(url, '_blank');
 }
 
 function localeMoney(cell, formatParams, onRendered) {

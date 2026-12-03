@@ -497,6 +497,7 @@ class PosCart {
         cart_row.suffix = row.suffix;
         cart_row.legalName = row.legalName;
         cart_row.pronouns = row.pronouns;
+        cart_row.emergencyContact = row.emergencyContact;
         cart_row.badge_name = row.badge_name;
         cart_row.badgeNameL2 = row.badgeNameL2;
         cart_row.address_1 = row.address_1;
@@ -643,7 +644,35 @@ class PosCart {
 
 // saveMembershipChange: save the changes to the perid's memberships back to the cart perinfo record
     saveMembershipChange() {
-        this.#cartPerinfo[this.#currentPerIdx].memberships = make_copy(this.#memberships);
+        // first copy this.memberships and deal with bundles
+        let newMemberships = [];
+        for (let row in this.#memberships) {
+            let membershipRec = this.#memberships[row];
+            if (membershipRec.label.substring(0,8) == 'Bundle: ') {
+                let membership = memListIdx[membershipRec.memId];
+                let notes = membership.notes.split('/', 2);
+                let bundleIds = notes[0].split(',');
+                console.log(bundleIds);
+                for (let bundleItem of bundleIds) {
+                    let bundleRec = memListIdx[bundleItem];
+                    membershipRec.glNum = bundleRec.glNum;
+                    membershipRec.label = bundleRec.label;
+                    membershipRec.memId = bundleRec.memId;
+                    membershipRec.mldId = bundleRec.mldid;
+                    membershipRec.memCategory = bundleRec.memCategory;
+                    membershipRec.memAge = bundleRec.memAge;
+                    membershipRec.memType = bundleRec.memType;
+                    membershipRec.price = bundleRec.price;
+
+                    newMemberships.push(make_copy(membershipRec));
+                }
+            } else {
+                newMemberships.push(membershipRec);
+            }
+
+        }
+
+        this.#cartPerinfo[this.#currentPerIdx].memberships = newMemberships;
 
         if ((!this.#cartPerinfo[this.#currentPerIdx].currentAgeType) || this.#cartPerinfo[this.#currentPerIdx].currentAgeType == '') {
             this.#cartPerinfo[this.#currentPerIdx].currentAgeType = this.#memberAge;
@@ -782,7 +811,8 @@ class PosCart {
                 rowColor = !rowColor
                 html += `<div class="row pt-1" style="background-color: ` + (rowColor ? "#ffffff" : "#efefef") + `;">
     <div class="col-sm-1" style="background-color: ` + (rowColor ? "#ffffff" : "#efefef") + `;">
-        <button id="memBtn-' + mem.id + '" class="btn btn-sm btn-primary h-100 w-100"` + ' onclick="cart.regItemAdd(' + "'" + mem.id + "'" + `)">
+        <button id="memBtn-` + mem.id + '-' + mem.mdId + '" class="btn btn-sm btn-primary h-100 w-100"' +
+                    ' onclick="cart.regItemAdd(' + "'" + mem.id + "','" + mem.mdId + "'" + `)">
             Add
         </button>
     </div>
@@ -808,8 +838,9 @@ class PosCart {
                      memLabel += '<br/>' + mem.startdate.slice(0, mem.startdate.indexOf(' ')) +
                          '&mdash;' + mem.enddate.slice(0, mem.enddate.indexOf(' '));
                  }
-                html += '<div class="col-sm-2 mt-1 mb-1 ms-0 me-0"><button id="memBtn-' + mem.id + '" class="btn btn-sm btn-primary w-100 h-100"' +
-                    ' onclick="cart.regItemAdd(' + "'" + mem.id + "'" + ')">' +
+                html += '<div class="col-sm-2 mt-1 mb-1 ms-0 me-0"><button id="memBtn-' + mem.id + '-' + mem.mdId +
+                    '" class="btn btn-sm btn-primary w-100 h-100"' +
+                    ' onclick="cart.regItemAdd(' + "'" + mem.id + "','" + mem.mdId + "'" + ')">' +
                     (mem.conid != pos.getConid() ? mem.conid + ' ' : '') + memLabel + '</button></div>' + "\n";
             }
         }
@@ -895,9 +926,9 @@ class PosCart {
     }
 
     // add to cart
-    regItemAdd(id) {
+    regItemAdd(id, mdId) {
         clear_message('aeMessageDiv');
-        let memrow = findMembership(id);
+        let memrow = findMembership(id, mdId);
         if (memrow == null)
             return;
 
@@ -907,6 +938,7 @@ class PosCart {
         newMembership.create_date = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) + ' ' +
             ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2) + ':' + ('0' + now.getSeconds()).slice(-2);
         newMembership.memId = id;
+        newMembership.mdId = mdId;
         newMembership.conid = memrow.conid;
         newMembership.status = 'in-cart';
         newMembership.price = memrow.price;
@@ -1517,10 +1549,18 @@ class PosCart {
             <input type="text" name="c` + rownum + `-postal_code" id='c` + rownum + `-postal_code' size="10" maxlength="10" placeholder="Postal Code" tabindex="` + String(tabindex +30) +
             '" value="' + row.postal_code + '" style="background-color:' + colors.get('postal_code') + ';' + `"/>
         </div>
+    </div>
+    <div class="row">
         <div class="col-sm-auto ms-0 me-0 p-0">
             <select name='c` + rownum + `-country' id='c` + rownum + `-country' tabindex="` + String(tabindex + 32) + `">
                 ` + this.#country_select + `
             </select>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-sm-auto ms-0 me-0 p-0">
+            <textarea name='c` + rownum + `-emergencyContact' id='c` + rownum + `-emergencyContact' tabindex="` + String(tabindex + 34) + `"
+                rows="2" cols="80" maxlength="2047" placeholder="Emergency Contact">` + row.emergencyContact + `</textarea>
         </div>
     </div>
     <div class="row mb-4">

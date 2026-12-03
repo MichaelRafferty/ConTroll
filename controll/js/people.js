@@ -18,6 +18,29 @@ window.onload = function initpage() {
     add_tab = document.getElementById("add-tab");
     find_tab = document.getElementById("findedit-tab");
     unmatched_tab = document.getElementById("unmatched-tab");
+    if (config.hasOwnProperty('perid')) {
+        if (config.perid > 0) {
+            if (profile =! null)
+                profile = null;
+            profile = new Profile('f_', 'people', 'warncolor');
+            peopleEditPerson(config.perid, null);
+            return;
+        }
+    }
+    if (config.hasOwnProperty('newperid')) {
+        if (config.newperid > 0) {
+            let newmgr = null;
+            if (config.hasOwnProperty('newmgr'))
+                newmgr = config.newmgr;
+            if (profile =! null)
+                profile = null;
+            if (unmatchedPeople == null)
+                unmatchedPeople = new Unmatched(config['debug']);
+            unmatchedPeople.open(null, config.newperid, newmgr);
+            return;
+        }
+    }
+
     settab('unmatched-pane');
 }
 

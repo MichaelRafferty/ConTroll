@@ -141,8 +141,9 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     //      ii. add taxes
     //  b. add line items
     //      i. assign which tax line items to ignore
-    //      ii. assign which discount line items to ignore
-    //      iii. skip over already complete items and not add them to the square order
+    //      ii. adjust net price for each line if the tax is inclusive
+    //      iii. assign which discount line items to ignore
+    //      iv. skip over already complete items and not add them to the test order
     //  c. create order
     //  add order id to return items
 
@@ -172,9 +173,11 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     }
 
     $orderLineItems = [];
+    $orderPrices = [];
     $orderDiscounts = [];
     $lineid = 0;
     $orderValue = 0;
+    $preTaxAmt = 0;
     $planName = '';
     $planId = '';
     $downPmt = '';
@@ -247,7 +250,9 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
             'basePriceMoney' => round($results['total'] * $currencyMultiplier),
         ];
         $orderLineItems[] = $item;
+        $orderPrices[] = round($results['total'] * $currencyMultiplier);
         $orderValue = $results['total'];
+        $preTaxAmt = $results['total'];
         $itemsBuilt = true;
     }
 
@@ -267,6 +272,10 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $priceType = $artItem['priceType'];
                 $quantity = $artItem['artSalesQuantity'];
                 $amount = $artItem['amount'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust('artSales', $amount);
+                else
+                    $netAmount = $amount;
                 $notesData = cc_artSalesNotes($artItem, $results['payorId'], $results['transid']);
 
                 $item = [
@@ -275,18 +284,20 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     'quantity' => $quantity,
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
-                    'basePriceMoney' => round($amount * $currencyMultiplier),
+                    'basePriceMoney' => round($netAmount * $currencyMultiplier),
                 ];
                 if ($hasTax) {
                     // create the Line Item tax record, art sales are taxable
-                    $taxArray = buildCCAppliedTaxArray('artSales', $lineid);
+                    $taxArray = buildCCAppliedTaxArray('artSales');
                     $item['taxes'] = $taxArray;
                     $item['taxable'] = count($taxArray) > 0 ? 'Y' : 'N';
                     if ($needTaxes == false)
                         $needTaxes = count($taxArray) > 0;
                 }
                 $orderLineItems[] = $item;
-                $orderValue += $artItem['amount'];
+                $orderPrices[] = round($amount * $currencyMultiplier);
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         } else {
@@ -326,7 +337,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         $totalDiscountable = 0;
         if (array_key_exists('badges', $results) && is_array($results['badges']) && count($results['badges']) > 0) {
             $rowno = 0;
-            foreach ($results['badges'] as $badge) {
+            foreach ($results['badges'] as $ord => $badge) {
                 if (!array_key_exists('paid', $badge)) {
                     $badge['paid'] = 0;
                 }
@@ -361,33 +372,47 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 $notesData = cc_regNotes($badge, $planName, $results['transid'], $results['custid'], $regid, $rowno);
-                if (array_key_exists('balDue', $badge)) {
+                if (array_key_exists('balDue', $badge) && $badge['paid'] > 0) {
+                    $doInclusive = false;
                     $amount = $badge['balDue'];
+                } else if ($badge['paid'] > 0) {
+                    $doInclusive = false;
+                    $amount = round(($badge['price'] - $badge['paid']), 2);
                 } else {
-                    $amount = $badge['price'] - $badge['paid'];
+                    $doInclusive = true;
+                    $amount = $badge['price'];
                 }
 
                 $addMbr = str_contains(strtolower($badge['shortname']), 'membership') == false &&
                     ($badge['memType'] == 'full' || $badge['memType'] == 'oneday');
-                $itemName =  $badge['fname'] . ': ' . $badge['shortname'] .' ' . ($badge['ageshortname'] != 'All' ? $badge['ageshortname'] : '') .
+                $itemName = $badge['fname'] . ': ' . $badge['shortname'] . ' ' . ($badge['ageshortname'] != 'All' ? $badge['ageshortname'] : '') .
                     ($addMbr ? ' Mbr ' : ' ') . '/ ' . $fullname;
-                $item = [
-                    'uid' => 'badge' . ($lineid + 1),
-                    'name' => mb_substr($itemName, 0, 128),
-                    'quantity' => 1,
-                    'note' => $notesData['note'],
-                    'basePriceMoney' => round($amount * $currencyMultiplier),
-                    'metadata' => $notesData['metadata'],
-                ];
-                if ($hasTax)  {
+
+                if ($hasTax) {
                     if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
                         $badgeTaxable = 'taxableMem';
                     } else {
                         $badgeTaxable = 'nontaxMem';
                     }
+                    if ($doInclusive)
+                        $netAmount = taxInclusiveAdjust($badgeTaxable, $amount);
+                    else
+                        $netAmount = $amount;
+                } else
+                    $netAmount = $amount;
+                $results['badges'][$ord]['netAmount'] = $netAmount;
 
+                $item = [
+                    'uid' => 'badge' . ($lineid + 1),
+                    'name' => mb_substr($itemName, 0, 128),
+                    'quantity' => 1,
+                    'note' => $notesData['note'],
+                    'basePriceMoney' => round($netAmount * $currencyMultiplier),
+                    'metadata' => $notesData['metadata'],
+                ];
+                if ($hasTax) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
-                    $taxArray = buildCCAppliedTaxArray($badgeTaxable, $lineid);
+                    $taxArray = buildCCAppliedTaxArray($badgeTaxable);
                     if ($needTaxes == false)
                         $needTaxes = count($taxArray) > 0;
                     $item['taxes'] = $taxArray;
@@ -413,13 +438,10 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     $totalDiscountable += $item['basePriceMoney'];
                 }
                 $orderLineItems[] = $item;
-                if (array_key_exists('balDue', $badge)) {
-                    $orderValue += $badge['balDue'];
-                } else if (array_key_exists('paid', $badge)) {
-                    $orderValue += $badge['price'] - $badge['paid'];
-                } else {
-                    $orderValue += $badge['price'];
-                }
+                $orderPrices[] = round($amount * $currencyMultiplier);
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
+
                 $lineid++;
                 $rowno++;
             }
@@ -430,12 +452,13 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 if ($totalDiscount > $totalDiscountable) {
                     $totalDiscount /= $currencyMultiplier;
                     $totalDiscountable /= $currencyMultiplier;
-                    ajaxSuccess(array('error' =>
+                    ajaxSuccess(array ('error' =>
                         "The total discount of $totalDiscount cannot exceed the total amount discountable of $totalDiscountable"));
                     exit();
                 }
                 $discountRemaining = $totalDiscount;
                 $orderValue -= $totalDiscount;
+                $preTaxAmt -= $totalDiscount;
                 $lastItemNo = -1;
                 $maxAmt = -1;
                 for ($itemNo = 0; $itemNo < count($orderLineItems); $itemNo++) {
@@ -480,7 +503,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
                 $incCount = 0;
                 $addCount = 0;
-                foreach ($results['badges'] as $badge) {
+                foreach ($results['badges'] as $ord => $badge) {
+                    //TODO: issue with bundle id in the space here, not getting right inc count, add count
                     if ($badge['memId'] == $space['includedMemId'])
                         $incCount++;
                     if ($badge['memId'] == $space['additionalMemId'])
@@ -488,20 +512,28 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
                 $notesData = cc_spaceNotes($space, $results['transid'], $incCount, $addCount);
 
+                $amount = $space['approved_price'];
+                if ($hasTax)
+                    $netAmount = taxInclusiveAdjust($spaceType, $amount);
+                else
+                    $netAmount = $amount;
+
+                $results['badges'][$ord]['netAmount'] = $netAmount;
+
                 $item = [
                     'uid' => 'space-' . $spaceId,
                     'name' => mb_substr($itemName, 0, 128),
                     'quantity' => 1,
                     'note' => $notesData['note'],
                     'metadata' => $notesData['metadata'],
-                    'basePriceMoney' => round($space['approved_price'] * $currencyMultiplier),
+                    'basePriceMoney' => round($netAmount * $currencyMultiplier),
                 ];
 
                 // apply taxes to spaces based on the space taxable flag
-                if ($hasTax)  {
+                if ($hasTax) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
-                    $taxArray = buildCCAppliedTaxArray($spaceType, $lineid);
+                    $taxArray = buildCCAppliedTaxArray($spaceType);
                     if ($needTaxes == false)
                         $needTaxes = count($taxArray) > 0;
                     $item['taxes'] = $taxArray;
@@ -509,63 +541,52 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 }
 
                 $orderLineItems[] = $item;
-                $orderValue += $space['approved_price'];
+                $orderPrices[] = round($amount * $currencyMultiplier);
+                $orderValue += $netAmount;
+                $preTaxAmt += $amount;
                 $lineid++;
             }
         }
+    }
 
-        if (array_key_exists('mailInFee', $results)) {
-            foreach ($results['mailInFee'] as $fee) {
-                // because it expects an array, the array of an empty element needs to be skipped
-                if ((!array_key_exists('amount', $fee)) || $fee['amount'] <= 0)
-                    continue;
-                $itemName = 'Mail-in Fee for ' . $fee['name'];
-                $itemPrice = $fee['amount'];
-                $notesData = cc_mailFeeNotes($fee, $results['transid']);
+    if (array_key_exists('mailInFee', $results)) {
+        foreach ($results['mailInFee'] as $fee) {
+            // because it expects an array, the array of an empty element needs to be skipped
+            if ((!array_key_exists('amount', $fee)) || $fee['amount'] <= 0)
+                continue;
+            $itemName = 'Mail-in Fee for ' . $fee['name'];
+            $itemPrice = $fee['amount'];
+            $notesData = cc_mailFeeNotes($fee, $results['transid']);
+            if ($hasTax)
+                $netAmount = taxInclusiveAdjust('artShipping', $itemPrice);
+            else
+                $netAmount = $itemPrice;
 
-                $item = [
-                    'uid' => 'region-' . $fee['name'],
-                    'name' => mb_substr($itemName, 0, 128),
-                    'quantity' => 1,
-                    'note' => $notesData['note'],
-                    'metadata' => $notesData['metadata'],
-                    'basePriceMoney' => round($itemPrice * $currencyMultiplier),
-                ];
-
-                // apply taxes to mail in fees based on the artShipping flag
-                if ($hasTax)  {
-                    // create the Line Item tax record, if there is a tax rate, and the membership is taxable
-                    // need to determine the type of space
-                    $taxArray = buildCCAppliedTaxArray('artShipping', $lineid);
-                    if ($needTaxes == false)
-                        $needTaxes = count($taxArray) > 0;
-                    $item['taxes'] = $taxArray;
-                    $item['taxable'] = count($taxArray) > 0 ? 'Y' : 'N';
-                }
-
-
-                $orderLineItems[] = $item;
-                $orderValue += $itemPrice;
-                $lineid++;
-            }
-        }
-
-        // TODO: if an item is in plan, set the plan discount to apply only to those line items
-        // if a plan, set a discount called deferred payment for plan to the amount not in this payment
-        if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
-            // deferment is total of the items - total of the payment
-            $deferment = $orderValue - $results['total'];
-            $notesData = cc_newPlanNotes($planName, 'TBA', $nonPlanAmt, $downPmt, $balanceDue, $loginPerid, $loginNewperid, $results['transid']);
-            // this is the down payment on a payment plan
             $item = [
-                'uid' => 'planDeferment',
-                'name' => mb_substr('Payment Deferral Amount: ' . $notesData['note'], 0, 128),
+                'uid' => 'region-' . $fee['name'],
+                'name' => mb_substr($itemName, 0, 128),
+                'quantity' => 1,
+                'note' => $notesData['note'],
                 'metadata' => $notesData['metadata'],
-                'type' => 'FixedAmount',
-                'amountMoney' => round($deferment * $currencyMultiplier),
+                'basePriceMoney' => round($netAmount * $currencyMultiplier),
             ];
-            $discountAmt += $item['amountMoney'];
-            $orderDiscounts[] = $item;
+
+            // apply taxes to mail in fees based on the artShipping flag
+            if ($hasTax) {
+                // create the Line Item tax record, if there is a tax rate, and the membership is taxable
+                // need to determine the type of space
+                $taxArray = buildCCAppliedTaxArray('artShipping');
+                if ($needTaxes == false)
+                    $needTaxes = count($taxArray) > 0;
+                $item['taxes'] = $taxArray;
+                $item['taxable'] = count($taxArray) > 0 ? 'Y' : 'N';
+            }
+
+            $orderLineItems[] = $item;
+            $orderPrices[] = round($itemPrice * $currencyMultiplier);
+            $orderValue += $netAmount;
+            $preTaxAmt += $itemPrice;
+            $lineid++;
         }
     }
 
@@ -595,7 +616,32 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $orderLineItems[$ord]['taxAmounts'] = computeTax($item);
             }
         }
-        $taxAmounts = computeTotalTax($orderLineItems);
+        $noSecondItems = 0;
+        $taxAmounts = computeTotalTax($orderLineItems, $noSecondItems, $orderPrices, $orderValue, $currencyMultiplier);
+    }
+
+    foreach ($taxAmounts as $taxField => $tax) {
+        $rtnTaxes[$taxField]['tax'] = round($tax['tax'] / $currencyMultiplier, 2);
+        $rtnTaxes[$taxField]['name'] = $tax['name'];
+        $taxAmount += $tax['tax'];
+    }
+
+    // TODO: if an item is in plan, set the plan discount to apply only to those line items
+    // if a plan, set a discount called deferred payment for plan to the amount not in this payment
+    if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
+        // deferment is total of the items - total of the payment
+        $deferment = $orderValue - ($results['total'] - round($taxAmount / $currencyMultiplier, 2));
+        $notesData = cc_newPlanNotes($planName, 'TBA', $nonPlanAmt, $downPmt, $balanceDue, $loginPerid, $loginNewperid, $results['transid']);
+        // this is the down payment on a payment plan
+        $item = [
+            'uid' => 'planDeferment',
+            'name' => mb_substr('Payment Deferral Amount: ' . $notesData['note'], 0, 128),
+            'metadata' => $notesData['metadata'],
+            'type' => 'FixedAmount',
+            'amountMoney' => round($deferment * $currencyMultiplier),
+        ];
+        $discountAmt += $item['amountMoney'];
+        $orderDiscounts[] = $item;
     }
 
     $rtn = array ();
@@ -603,23 +649,20 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
     // need to pass back order id, total_amount, tax_amount,
     $rtn['order'] = $order;
     $rtn['items'] = $orderLineItems;
-    $rtn['preTaxAmt'] = $orderValue;
-    $rtn['discountAmt'] = $discountAmt / $currencyMultiplier;
+    $rtn['preTaxAmt'] = $preTaxAmt;
+    $rtn['netAmount'] = $orderValue;
+    $rtn['discountAmt'] = round($discountAmt / $currencyMultiplier, 2);
 
     $rtnTaxes = [];
-    foreach ($taxAmounts as $taxField => $tax) {
-        $rtnTaxes[$taxField]['tax'] = $tax['tax'] / $currencyMultiplier;
-        $rtnTaxes[$taxField]['name'] = $tax['name'];
-        $taxAmount += $tax['tax'];
-    }
     $rtn['taxes'] = $rtnTaxes;
-    $rtn['taxAmt'] = $taxAmount / $currencyMultiplier;
-    $rtn['taxAmount'] = $taxAmount / $currencyMultiplier;
-    $rtn['totalAmountDue'] = $orderValue + (($taxAmount - $discountAmt) / $currencyMultiplier);
-    $rtn['totalAmt'] = $orderValue + (($taxAmount - $discountAmt) / $currencyMultiplier);
+    $rtn['taxAmt'] = round($taxAmount / $currencyMultiplier, 2);
+    $rtn['taxAmount'] = round($taxAmount / $currencyMultiplier, 2);
+    $rtn['totalAmountDue'] = round($orderValue + (($taxAmount - $discountAmt) / $currencyMultiplier), 2);
+    $rtn['totalAmt'] = round($orderValue + (($taxAmount - $discountAmt) / $currencyMultiplier), 2);
     // load into the main rtn the items pay order needs directly
     $rtn['orderId'] = 'O' . time();
     $rtn['source'] = $source;
+    $rtn['version'] = 1;
     $rtn['customerId'] = $order['customerId'];
     $rtn['locationId'] = $order['locationId'];
     $rtn['referenceId'] = $order['referenceId'];
@@ -638,6 +681,57 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
 // fetch an order to get its details (test doesn't keep orders)
 function cc_fetchOrder($source, $orderId, $useLogWrite = false) :  array | null {
     return $_SESSION['ccTestOrder'];
+}
+
+// update the order for a new round amount, based on the change in selected payment type
+function cc_roundOrder($orderId, $roundAmt, $useLogWrite = false, $locationId = null) : array {
+    $source = 'cc_roundOrder';
+    $currency = cc_getCurrency();
+    $currencyMultiplier = get_currencyMultiplier($currency);
+
+    $order = cc_fetchOrder($source, $orderId, $useLogWrite);
+    if (array_key_exists('version', $order)) {
+        $version = $order['version'];
+    } else {
+        $version = 1;
+    }
+    $order['version']++;
+    $locationId = $order['locationId'];
+
+    if ($roundAmt == 0) {
+        unset($order['rounding_adjustment']);
+    } else {
+        $order['rounding_adjustment'] = round($roundAmt * $currencyMultiplier);
+    }
+
+    $_SESSION['ccTestOrder'] = $order;
+    // TODO need to determine what other items we need returned in rtn
+    $rtn = array();
+    // need to pass back order id, total_amount
+    $rtn['order'] = $order;
+    $rtn['discountAmt'] = round($order['discountAmt'] / $currencyMultiplier, 2);
+    $rtn['taxAmt'] = round($order['taxAmount'] / $currencyMultiplier, 2);
+    // build the return array of taxes applied to the order
+    $rtnTaxes = [];
+    if ($rtn['taxAmt'] > 0) {
+        $taxAmounts = $order['taxes'];
+        foreach ($taxAmounts as $tax) {
+            $uid = $tax['name'];
+            $rtnTaxes[$uid] = $tax['tax'];
+        }
+    }
+
+    $rtn['taxes'] = $rtnTaxes;
+    $rtn['pretaxAmt'] = round($order['totalAmt'] - ($order['discountAmt'] + $order['taxAmt']), 2);
+    // load into the main rtn the items pay order needs directly
+    $rtn['orderId'] = $order['orderId'];
+    $rtn['version'] = $order['version'];
+    $rtn['ccType'] = 'square';
+    $rtn['source'] = $source;
+    $rtn['customerId'] = $order['customerId'];
+    $rtn['locationId'] = $order['locationId'];
+    $rtn['referenceId'] = $order['referenceId'];
+    return $rtn;
 }
 
 // stub for cancel order
@@ -744,11 +838,12 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     $total = $ccParams['total'];
 
     $rtn = array();
-    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'tax', 'amount',
+    $rtn['txnfields'] = array('transid','type','category','description','source','pretax', 'netAmount', 'tax', 'amount',
         'txn_time', 'cc','nonce','cc_txn_id','cc_approval_code','receipt_url','status','receipt_id', 'ccPaymentId', 'cashier');
-    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd',
+    $rtn['tnxtypes'] = array('i', 's', 's', 's', 's', 'd', 'd', 'd', 'd',
         's', 's', 's', 's', 's', 's', 's', 's', 's', 'i');
-    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'], $ccParams['taxAmt'], $total,
+    $rtn['tnxdata'] = array($ccParams['transid'],$paymentType,$category,$desc,$source,$ccParams['preTaxAmt'],
+        $ccParams['netAmount'], $ccParams['taxAmt'], $total,
         $txtime,$last4,$ccParams['nonce'],$id,$auth,$receipt_url,$status,$receipt_number, $id, $loginPerid);
     $rtn['results'] = $ccParams;
     $rtn['url'] = 'no test receipt';
@@ -757,6 +852,7 @@ function cc_payOrder($ccParams, $buyer, $useLogWrite = false) {
     $rtn['payment'] = null;
     $rtn['paymentType'] = $paymentType;
     $rtn['preTaxAmt'] = $ccParams['preTaxAmt'];
+    $rtn['netAmount'] = $ccParams['netAmount'];
     $rtn['taxAmt'] = $ccParams['taxAmt'];
     $rtn['auth'] = $auth;
     $rtn['paymentId'] = $id;

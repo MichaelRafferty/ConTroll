@@ -24,6 +24,8 @@ class VendorInvoice {
     #payPostData = null;
     #currentPaymentIntentId = null;
     #totalAmountDue = null;
+    #paymentDiv = null;
+    #noChargeBtn = null;
 
     constructor() {
         let id = document.getElementById('vendor_invoice');
@@ -39,6 +41,8 @@ class VendorInvoice {
         }
         this.#membershipCostDiv = document.getElementById("membershipCost");
         this.#paymentForDiv = document.getElementById("paymentForDiv");
+        this.#paymentDiv = document.getElementById("paymentDiv");
+        this.#noChargeBtn = document.getElementById("zeropay-button");
     }
 
     // openInvoice: display the vendor invoice (and registration items)
@@ -84,9 +88,12 @@ class VendorInvoice {
 
         this.#membershipCostDiv.hidden = (this.#includedMemberships == 0 && this.#additionalMemberships == 0);
         this.#vendorInvoice.show();
-        setTimeout(() => {
-            document.getElementById('agreeNone').focus({focusVisible: true});
-        }, 600);
+        let agNone = document.getElementById('agreeNone');
+        if (agNone != null) {
+            setTimeout(() => {
+                agNone.focus({focusVisible: true});
+            }, 600);
+        }
     }
 
     // update invoice for the Cost of Memberships and total Cost when an additional member is started
@@ -152,7 +159,7 @@ class VendorInvoice {
                         return;
                     if (message != '') {
                         this.#formValid = false;
-                        this.#validateMessage += '<br/>&nbsp;<br/>For included member ' +  (this.#currentOrdinal + 1) + message;
+                        this.#validateMessage += '<br/>&nbsp;<br/>For included member ' +  (this.#currentOrdinal + 1) + "<br/>" + message;
                     }
                     numInclUsed++;
                 } else {
@@ -175,7 +182,7 @@ class VendorInvoice {
 
                 if (message != '') {
                     this.#formValid = false;
-                    this.#validateMessage += '<br/>&nbsp;<br/>For additional member ' +  (this.#currentOrdinal + 1) + message;
+                    this.#validateMessage += '<br/>&nbsp;<br/>For additional member ' +  (this.#currentOrdinal + 1) + "<br/>" + message;
                 }
                 numAddlUsed++;
             } else {
@@ -365,7 +372,7 @@ class VendorInvoice {
         let totalSpacePrice = drawExhibitorApprovedSpaces('You', exhibitor_spacelist, region, regionList, 'vendor_pay_approved_for');
         let membershipCost = data.results.preTaxAmt - totalSpacePrice;
         document.getElementById('vendor_pay_mbr_cost').innerHTML = currencyFmt.format(Number(membershipCost).toFixed(2));
-        let totalPreOrder = data.results.preTaxAmt;
+        let totalPreOrder = data.results.netAmount;
         let pretaxhtml = document.getElementById('vendor_pay_cost');
         if (pretaxhtml)
             pretaxhtml.innerHTML = currencyFmt.format(Number(totalPreOrder).toFixed(2));
@@ -373,19 +380,31 @@ class VendorInvoice {
         document.getElementById('vendor_pay_total_due').innerHTML = currencyFmt.format(Number(totalWithTax).toFixed(2));
         this.#orderData = data;
         this.#totalAmountDue = data.rtn.totalAmt;
-        if (data.rtn.ccType) {
-            ccType = data.rtn.ccType;
-        }
+        if (this.#totalAmountDue > 0) {
+            if (data.rtn.ccType) {
+                ccType = data.rtn.ccType;
+            }
 
-        if (ccType == 'stripe') {
-            this.#currentPaymentIntentId = data.rtn.orderId;
-        }
+            if (ccType == 'stripe') {
+                this.#currentPaymentIntentId = data.rtn.orderId;
+            }
 
-        let id = document.getElementById('card-button');
-        if (id)
-            id.disabled = false;
-        this.#vendorPayment.show();
-        startCCPay(totalWithTax * currencyMultiplier, 'vendor_pay_form');
+            let id = document.getElementById('card-button');
+            if (id)
+                id.disabled = false;
+            this.#vendorPayment.show();
+            if (this.#paymentDiv)
+                this.#paymentDiv.hidden = false;
+            if (this.#noChargeBtn)
+                this.#noChargeBtn.hidden = true;
+            startCCPay(totalWithTax * currencyMultiplier, 'vendor_pay_form');
+        } else {
+            if (this.#paymentDiv)
+                this.#paymentDiv.hidden = true;
+            if (this.#noChargeBtn)
+                this.#noChargeBtn.hidden = false;
+            this.#vendorPayment.show();
+        }
     }
 
     processPay() {
@@ -624,4 +643,32 @@ function processPayComplete(data, textStatus, jqXhr) {
     if (vendorInvoice == null)
         return;
     vendorInvoice.processPayComplete(data);
+}
+
+function ageChanged(prefix, field) {
+    let type = prefix.substring(0, 1);
+    let num = Number(prefix.substring(2, prefix.length - 1));
+    let profile = null;
+    if (type == 'i')
+        profile = inclProfiles[num];
+    else
+        profile = addlProfiles[num];
+
+    if (profile == null)
+        return;
+
+    age = document.getElementById(prefix + field).value;
+    profile.setAge(age);
+}
+
+function buildOrder(doHide) {
+    if (vendorInvoice == null)
+        return;
+    vendorInvoice.buildOrder(doHide);
+}
+
+function pay(doHide) {
+    if (vendorInvoice == null)
+        return;
+    vendorInvoice.processPay();
 }

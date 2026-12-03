@@ -6,11 +6,14 @@ $taxRates = null;
 function getTaxRates() : array {
     global $taxRates;
 
+    if ($taxRates !== null)
+        return $taxRates;
+
     $conid = getConfValue('con', 'id');
 // get tax rates
     $taxRates = array();
     $QQ = <<<EOS
-SELECT taxField, rate, label
+SELECT taxField, rate, taxType, label, glNum
 FROM taxList
 WHERE active = 'Y' AND conid = ?
 ORDER BY taxField;
@@ -45,15 +48,14 @@ EOS;
 }
 
 // are there non zero rates in taxList?
-function hasTaxRates() {
+function hasTaxRates() : bool {
     global $taxRates;
 
-    if ($taxRates == null) {
-        getTaxRates();
-    }
+    getTaxRates();
+
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0) {
-            foreach ($tax['taxItems'] as $taxItemName => $taxItem) {
+            foreach ($tax['taxItems'] as $taxItem) {
                 // check if anything is taxable using this rate
                 if ($taxItem['taxable'] == 'Y') {
                     return true;
@@ -68,9 +70,7 @@ function hasTaxRates() {
 function buildTaxUpdate($taxes) : array {
     global $taxRates;
 
-    if ($taxRates == null) {
-        getTaxRates();
-    }
+    getTaxRates();
 
     $taxFields = array('tax1','tax2','tax3','tax4','tax5');
     $valStr = 'ddddd';
@@ -94,6 +94,9 @@ function buildTaxUpdate($taxes) : array {
 // item applied tax
 function buildSquareAppliedTaxArray($taxitem = '', $lineid = 0) : array {
     global $taxRates;
+
+    getTaxRates();
+
     $taxArray = array();
     $prefix = $taxitem;
     if ($prefix != '')
@@ -103,7 +106,7 @@ function buildSquareAppliedTaxArray($taxitem = '', $lineid = 0) : array {
         if ($tax['rate'] > 0 && array_key_exists($taxitem, $tax['taxItems']) && $tax['taxItems'][$taxitem]['taxable'] == 'Y') {
             $taxArray[] = new Square\Types\OrderLineItemAppliedTax([
                 'uid' => $prefix . $tax['taxField'] . '-' . ($lineid + 1),
-                'taxUid' => $tax['taxField']
+                'taxUid' => $tax['taxField'],
             ]);
         }
     }
@@ -111,19 +114,20 @@ function buildSquareAppliedTaxArray($taxitem = '', $lineid = 0) : array {
     return $taxArray;
 }
 
-function buildCCAppliedTaxArray($taxitem = '', $lineid = 0) : array {
+// produce the tax array for stripe and test
+function buildCCAppliedTaxArray($taxitem = '') : array {
     global $taxRates;
-    $taxArray = array();
-    $prefix = $taxitem;
-    if ($prefix != '')
-        $prefix .= '-';
 
+    getTaxRates();
+
+    $taxArray = array();
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0 && array_key_exists($taxitem, $tax['taxItems']) && $tax['taxItems'][$taxitem]['taxable'] == 'Y') {
             $taxArray[] = [
                 'percentage' => $tax['rate'],
                 'taxUid' => $tax['taxField'],
                 'taxName' => $tax['label'],
+                'taxGL' => $tax['glNum'],
             ];
         }
     }
@@ -133,11 +137,13 @@ function buildCCAppliedTaxArray($taxitem = '', $lineid = 0) : array {
 
 function buildSquareOrderTaxArray() : array {
     global $taxRates;
+
+    getTaxRates();
+
     $taxArray = array();
 
     foreach ($taxRates as $tax) {
         if ($tax['rate'] > 0) {
-
             $taxArray[] = new Square\Types\OrderLineItemTax([
                 'uid' => $tax['taxField'],
                 'name' => $tax['label'],
@@ -153,6 +159,9 @@ function buildSquareOrderTaxArray() : array {
 
 function buildCCOrderTaxArray() : array {
     global $taxRates;
+
+    getTaxRates();
+
     $taxArray = array();
 
     foreach ($taxRates as $tax) {
@@ -162,6 +171,7 @@ function buildCCOrderTaxArray() : array {
                 'uid' => $tax['taxField'],
                 'name' => $tax['label'],
                 'percentage' => $tax['rate'],
+                'glNum' => $tax['glNum'],
             ];
         }
     }
@@ -173,9 +183,7 @@ function buildCCOrderTaxArray() : array {
 function buildTaxInsert($taxes) : array {
     global $taxRates;
 
-    if ($taxRates == null) {
-        getTaxRates();
-    }
+    getTaxRates();
 
     $taxFields = array('tax1','tax2','tax3','tax4','tax5');
     $valStr = 'ddddd';
@@ -238,7 +246,7 @@ EOS;
 
     // strip the leading comma from each taxItemsDisplay while copying over the array
     $taxConfigArray = array();
-    foreach ($taxConfig as $taxField => $tax) {
+    foreach ($taxConfig as $tax) {
         if ($tax['taxItemsDisplay'] != '')
             $tax['taxItemsDisplay'] = substr($tax['taxItemsDisplay'], 2);
         $taxConfigArray[] = $tax;
@@ -261,29 +269,82 @@ EOS;
 
 function computeTax($item) : array {
     // item has taxable Y/N and taxes for each tax rage
+    // note: used by cc_test and cc_stripe, cc_square has the build order api call compute the taxes
     $taxes = array();
     $taxes['totalTax'] = 0;
-    $taxes['totalTax_base'] = 0;
+    $taxes['totalTax_base'] = $item['basePriceMoney'];
     foreach ($item['taxes'] as $tax) {
         $taxField  = $tax['taxUid'];
-        $amt = round($item['basePriceMoney'] * $tax['percentage'] / 100.0, 2);
+        $amt = round($item['basePriceMoney'] * $tax['percentage'] / 100.0);
         $taxes[$taxField] = $amt;
         $taxes[$taxField . '_base'] = $item['basePriceMoney'];
         $taxes['totalTax'] += $amt;
-        $taxes['totalTax_base'] += $item['basePriceMoney'];
     }
 
     return $taxes;
 }
 
-function computeTotalTax(&$items) {
+// compute the net amount of the line item, based on removing inclusive taxes
+function taxInclusiveAdjust($type, $amount) : float {
+    global $taxRates;
+
+    getTaxRates();
+    $inclusiveRates = 0;
+
+    // first get the overall inclusive item, based on the sum of all the inclusive tax rates
+    foreach ($taxRates as $tax) {
+        if ($tax['taxType'] == 'E' || $tax['rate'] == 0)
+            continue;   // no net amount to reduce
+        if ($tax['taxItems'][$type]['taxable'] == 'N')
+            continue;   // tax does not apply to this item, no amount to reduce
+        $inclusiveRates += $tax['rate'];
+    }
+
+    // now compute the first pass at the net price
+    $reduction = round($amount - ($amount / (1 + ($inclusiveRates/100))), 2);
+    $netAmount = round($amount - $reduction, 2);
+    /*
+     * Alternate code to reduct the net amount to hold all the taxes
+     *
+    // now return to compute each item
+    foreach ($taxRates as $tax) {
+        if ($tax['taxType'] == 'E' || $tax['rate'] == 0)
+            continue;   // no net amount to reduce
+        if ($tax['taxItems'][$type]['taxable'] == 'N')
+            continue;   // tax does not apply to this item, no amount to reduce
+
+        $tax += round($amount * $tax['rate'] / 100, 2);
+    }
+    $offset = round($netAmount + $tax, 2) - $amount;
+    if ($offset > 0)
+        $netAmount = round($netAmount - $offset, 2);
+     *
+     * end the alternate code
+     */
+    return $netAmount;
+}
+
+function computeTotalTax(&$items, &$items2, $prices, &$orderValue, $currencyMultiplier) : array {
     $taxableAmounts = array();
     $taxes = array();
     $rates = array();
-    $maxItem = array();
-    $maxes = array();
+    $maxItem = array('netPrice' => null);
+    $maxes = array('netPrice' => 0);
+    $totalPrice = 0;
+    $totalNetPrice = 0;
+    $totalTax = 0;
     // compute the total of each line item taxes as computed by computeTax
-    foreach ($items as $item) {
+    for ($index = 0; $index < count($items); $index++) {
+        $item = $items[$index];
+        $price = $prices[$index];
+        $totalPrice += $price;
+        $totalNetPrice += $item['basePriceMoney'];
+        // compute the largest item to fudge the netPrice if needed
+        if ($item['basePriceMoney'] > $maxes['netPrice']) {
+            $maxItem['netPrice'] = $item;
+            $maxItem['index'] = $index;
+            $maxes['netPrice'] = $item['basePriceMoney'];
+        }
         foreach ($item['taxes'] as $tax) {
             $taxField  = $tax['taxUid'];
             if (array_key_exists($taxField, $taxableAmounts)) {
@@ -306,12 +367,24 @@ function computeTotalTax(&$items) {
 
     // now recompute the total tax and fudge the largest item in the list
     foreach ($taxes as $taxField => $tax) {
-        $totalTax = $taxableAmounts[$taxField] *  $rates[$taxField] / 100.0;
+        $totalTax = round($taxableAmounts[$taxField] *  $rates[$taxField] / 100.0);
         if ($totalTax != $tax['tax']) { // fudge largest item in the list so the decimal part adds up
             $item = $maxItem[$taxField];
-             $item['taxAmounts'][$taxField] += $totalTax - $tax['tax'];
+            $item['taxAmounts'][$taxField] = round($item['taxAmounts'][$taxField] + $totalTax - $tax['tax'], 2);
         }
     }
 
+    // now fudge the netPrice of the maxItem
+    if (round($totalTax + $totalNetPrice, 2) != round($totalPrice, 2)) {
+        $offset = $totalPrice - ($totalTax + $totalNetPrice);
+        if (array_key_exists('basePriceMoney',   $items[$maxItem['index']]))
+            $items[$maxItem['index']]['basePriceMoney'] = round($maxes['netPrice'] + $offset);
+        if (array_key_exists('unit_cost',   $items[$maxItem['index']])) {
+            $items[$maxItem['index']]['unit_cost'] = round($maxes['netPrice'] + $offset);
+            if ($items2 != null && is_array($items2))
+                $items2[$maxItem['index']]['unit_cost'] = round($maxes['netPrice'] + $offset);
+        }
+        $orderValue = round($orderValue + ($offset / $currencyMultiplier), 2);
+    }
     return $taxes;
 }

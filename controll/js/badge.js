@@ -115,6 +115,7 @@ function loadWatchList(data) {
                 {field: "country", visible: false,},
                 {field: "city", visible: false,},
                 {field: "state", visible: false,},
+                {field: "emergencyContact", visible: false,},
                 {title: "Badge Name", field: "badgename", headerFilter: true, headerWordWrap: true, tooltip: true, formatter: "html", },
                 {title: "Zip", field: "zip", headerFilter: true, headerWordWrap: true, tooltip: true, maxWidth: 120, width: 120},
                 {title: "Email Address", field: "email_addr", headerFilter: true, headerWordWrap: true, tooltip: true,},
@@ -145,12 +146,12 @@ function watchBuildRecordHover(e, cell, onRendered) {
     if (data.addr_2 != '') {
         hover_text += data.addr_2 + '<br/>';
     }
-    hover_text += data.city + ', ' + data.state + ' ' + data.postal_code + '<br/>';
+    hover_text += data.city + ', ' + data.state + ' ' + data.zip + '<br/>';
     if (data.country != '' && data.country != 'USA') {
         hover_text += data.country + '<br/>';
     }
     hover_text += 'Badge Name: ' + badgeNameDefault(data.badge_name, data.badgeNameL2, data.first_name, data.last_name) + '<br/>' +
-        'Email: ' + data.email_addr + '<br/>' + 'Phone: ' + data.phone + '<br/>';
+        'Email: ' + data.email_addr + '<br/>' + 'Phone: ' + data.phone + '<br/>Emergency Contact: ' + data.emergencyContact + '<br/>';
     if (data.managedBy) {
         hover_text += 'Managed by: (' + data.managedBy + ') ' + data.mgrFullName + '</br>';
     } else if (data.cntManages > 0) {
@@ -201,9 +202,14 @@ function membershipFormatter(cell, formatterParams, onRendered) {
             ((curMembership.includes(option.label) || (curMembership.length == 0 && option.value < 0)) ? "selected='true' " : '' ) +
             "value='" + option.value + "'>" + option.label + "</option>\n";
     }
-    html += '</select><br/>' +
-        '&nbsp;<button type="button" class="btn btn-sm btn-primary pt-0 pb-0" style="--bs-btn-font-size: 75%;" onclick="updateBadge(' +
-        data.id + ',' + data.curFreeId + ',' + data.freeRegId + ')">Assign Badge</button>';
+    if (curMembership.length == 0)
+        html += '</select><br/>' +
+            '&nbsp;<button type="button" class="btn btn-sm btn-primary pt-0 pb-0" style="--bs-btn-font-size: 75%;" onclick="updateBadge(' +
+            data.id + ',' + data.curFreeId + ',' + data.freeRegId + ')">Assign Badge</button>';
+    else
+        html += '</select><br/>' +
+            '&nbsp;<button type="button" class="btn btn-sm btn-secondary pt-0 pb-0" style="--bs-btn-font-size: 75%;" onclick="updateBadge(' +
+            data.id + ',' + data.curFreeId + ',' + data.freeRegId + ')">Assign Different Badge</button>';
     return html;
 }
 
@@ -291,6 +297,7 @@ function loadSelectList(data) {
             {field: "country", visible: false,},
             {field: "city", visible: false,},
             {field: "state", visible: false,},
+            {field: "emergencyContact", visible: false,},
             {title: "Badge Name", field: "badgename", headerFilter: true, headerWordWrap: true, tooltip: true, formatter: "html", },
             {title: "Zip", field: "zip", headerFilter: true, headerWordWrap: true, tooltip: true, maxWidth: 120, width: 120},
             {title: "Email Address", field: "email_addr", headerFilter: true, headerWordWrap: true, tooltip: true,},
@@ -482,6 +489,7 @@ function saveEdit2() {
         emailAddr: profile.email(),
         email_addr: profile.email(),
         phone: profile.phone(),
+        emergencyContact: profile.emergencyContact(),
         currentAgeType: profile.age() == '' ? null : profile.age(),
         newPolicies: JSON.stringify(URLparamsToArray($('#a_editPolicies').serialize())),
     };
@@ -741,6 +749,7 @@ function saveAdd2() {
         state: profile.state(),
         zip: profile.zip(),
         country: profile.country(),
+        emergencyContact: profile.emergencyContact(),
         emailAddr: profile.email(),
         phone: profile.phone(),
         currentAgeType: profile.age() == '' ? null : profile.age(),

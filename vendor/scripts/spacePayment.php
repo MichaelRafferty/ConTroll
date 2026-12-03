@@ -4,6 +4,8 @@ require_once('../../lib/email__load_methods.php');
 require_once('../../lib/cc__load_methods.php');
 require_once('../../lib/exhibitorArtistInventoryEmail.php');
 require_once('../../lib/log.php');
+require_once('../../lib/paymentPlans.php');
+require_once('../../lib/tax.php');
 require_once('../../lib/receipt.php');
 require_once '../lib/email.php';
 
@@ -39,9 +41,11 @@ $eyID = getSessionVar('eyID');
 
 $data = json_decode($_POST['orderData'], true);
 if (array_key_exists('nonce', $_POST) && $_POST['nonce'] == 'c') {
-    $results = $data['results'];
-    cc_cancelOrder($results['source'], $data['orderId']);
-    cleanRegs($results['badges'], $results['transid']);
+    if (array_key_exists('orderId', $data)) {
+        $results = $data['results'];
+        cc_cancelOrder($results['source'], $data['orderId']);
+        cleanRegs($results['badges'], $results['transid']);
+    }
     ajaxSuccess(array('status'=>'success', 'message'=>'Payment canceled'));
     exit;
 }
@@ -93,6 +97,7 @@ $notfound = array();
 
 $results = $data['results'];
 $orderResults = $data['orderResults'];
+$orderRtn = $data['orderRtn'];
 $totprice = $results['total'];
 $spaces = $results['spaces'];
 $badgeResults = $results['badges'];
@@ -196,14 +201,18 @@ EOS;
     [$taxSql, $taxStr, $taxValues] = buildTaxUpdate($taxes);
     $updTrans = <<<EOS
 UPDATE transaction
-SET tax = ?, ccPaymentId = ?, paymentStatus = ?, $taxSql
+SET price=?, tax = ?, withTax= ?, netPrice = ?, ccPaymentId = ?, paymentStatus = ?, $taxSql
 WHERE id = ?;
 EOS;
 
-$valArray = array($tax, $ccrtn['paymentId'], $ccrtn['status']);
+$preTaxAmt = $orderRtn['preTaxAmt'];
+$taxAmt = $orderRtn['taxAmt'];
+$withTax = $orderRtn['totalAmt'];
+$netPrice = $orderRtn['netAmount'];
+$valArray = array($preTaxAmt, $tax, $withTax, $netPrice, $ccrtn['paymentId'], $ccrtn['status']);
 $valArray = array_merge($valArray, $taxValues);
 $valArray[] = $transId;
-$typeStr = 'dss' . $taxStr . 'i';
+$typeStr = 'ddddss' . $taxStr . 'i';
 
     $numUpd = dbSafeCmd($updTrans, $typeStr, $valArray);
 } else {
@@ -224,11 +233,17 @@ if (round($approved_amt,2) == round($totprice,2)) {
 
 $txnUpdate .= 'paid=? WHERE id=?;';
 $txnU = dbSafeCmd($txnUpdate, 'di', array($approved_amt, $transId));
-// reg (badge)
-$regQ = "UPDATE reg SET paid=price, complete_trans=?, status='paid' WHERE create_trans=?;";
-$numrows = dbSafeCmd($regQ, 'ii', array($transId, $transId));
-if ($numrows != 1) {
-    $error_msg .= "Unable to mark transaction completed\n";
+
+// compute total owed and if needed update perid in reg
+if (array_key_exists('badges', $data['orderRtn']['results'])) {
+    // reg (badge)
+    $regQ = <<<EOS
+UPDATE reg SET paid=price, netPrice = CASE WHEN IFNULL(netPrice, 0) > 0 THEN netPrice ELSE ? END, status='paid', complete_trans=?
+WHERE id = ?
+EOS;
+    foreach ($data['orderRtn']['results']['badges'] as $badge) {
+        $numrows = dbSafeCmd($regQ, 'dii', array ($badge['netAmount'], $transId, $badge['badge']));
+    }
 }
 
 // vendor_space

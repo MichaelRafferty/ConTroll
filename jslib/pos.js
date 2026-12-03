@@ -17,7 +17,7 @@ class Pos {
     #review_dirty = false;
     #review_editable_fields = [
         'first_name', 'middle_name', 'last_name', 'suffix', 'legalName', 'pronouns', 'badge_name', 'badgeNameL2', 'email_addr',
-        'address_1', 'address_2', 'city', 'state', 'postal_code', 'country', 'phone',
+        'address_1', 'address_2', 'city', 'state', 'postal_code', 'country', 'emergencyContact', 'phone', 'emergencyContact',
         'currentAgeType', 'currentAgeConId', 'memberAgeType'
     ];
 
@@ -39,19 +39,32 @@ class Pos {
     #cc_html = '';
     #pay_currentOrderId = null;
     #preTaxAmt = null;
+    #netAmount = null;
     #taxAmt = null;
     #taxes = '';
     #totalPaid = null;
     #payOverride = 0;
     #payPoll = 0;
+    #autoPollStartSeconds = 60;
+    #autoPollInterval = 60;
+    #autoPollCount = 0;
+    #autoPollStart = null;  // time in seconds when auto poll started
+    #autoPollLimit = 450; // seven minutes minutes and 30 seconds, it will stop when the teminal times out as well.
+    #pollButton = null;
     #payCurrentRequest = null;
     #payForcePayShown = false;
     #ccOnlineStarted = false;
     #ccNonce = null;
     #totalAmountDue = 0;
+    #cashAmountRounded = 0;
     #payPostData = null;
     #paymentElementDiv = null;
     #payOldText = 'Confirm Pay';
+    #payAmtDue = null;
+    #payTypeRounded = false;
+    #cashRounding = 1;
+    #cashRoundDiv = null;
+    #cashRoundDue = null;
     // Data Items
     #unpaid_table = [];
     #result_perinfo = [];
@@ -86,7 +99,7 @@ class Pos {
     #enddate = null;  // from load init data, ending date of convention (inclusive)
 
     // receipt items
-    #emailAddreesRecipients = [];
+    #emailAddressRecipients = [];
     #last_email_row = '';
     #receeiptEmailAddresses_div = null;
     #lastReceiptType = '';
@@ -152,6 +165,9 @@ class Pos {
 
         if (config.hasOwnProperty('multiOneDay'))
             this.#multiOneDay = config.multiOneDay;
+
+        if (config.hasOwnProperty('cashRounding'))
+            this.#cashRounding = config.cashRounding;
 
         // set up the constants for objects on the screen
 
@@ -548,7 +564,7 @@ class Pos {
             hover_text += data.country + '<br/>';
         }
         hover_text += 'Badge Name: ' + badgeNameDefault(data.badge_name, data.badgeNameL2, data.first_name, data.last_name) + '<br/>' +
-            'Email: ' + data.email_addr + '<br/>' + 'Phone: ' + data.phone + '<br/>';
+            'Email: ' + data.email_addr + '<br/>' + 'Phone: ' + data.phone + '<br/>' + 'Emergency Contact: ' + data.emergencyContact + '<br/>';
         if (data.managedBy) {
             hover_text += 'Managed by: (' + data.managedBy + ') ' + data.mgrFullName + '</br>';
         } else if (data.cntManages > 0) {
@@ -593,7 +609,7 @@ class Pos {
         if (!cart.confirmDiscardCartEntry(-1, false))
             return;
 
-        if (this.#payPoll == 1) {
+        if (this.#payPoll > 0) {
             if (!confirm("You are leaving without polling the terminal for payment completion.\n" +
                 'Please use the "Payment Complete" button to check if the payment is complete,\n' +
                 'or tthe "Cancel Payment" buttons to cancel the payment request and release the terminal.\n' +
@@ -671,6 +687,8 @@ class Pos {
         // clear the credit card stuff
         this.#ccNonce = null;
         this.#ccOnlineStarted = false;
+        this.#cashAmountRounded = 0;
+        this.#payTypeRounded = false;
         // clear the coupon
         coupon = null;
         coupon = new Coupon();
@@ -723,7 +741,7 @@ class Pos {
 
         // reset data to call up
         this.#result_perinfo = [];
-        this.#emailAddreesRecipients = [];
+        this.#emailAddressRecipients = [];
         this.#last_email_row = '';
 
         // reset tabs to initial values
@@ -978,6 +996,7 @@ class Pos {
         let new_suffix = profile.suffix().trim();
         let new_legalName = profile.legalName().trim();
         let new_pronouns = profile.pronouns().trim();
+        let new_emergencyContact = profile.emergencyContact().trim();
         let new_addr1 = profile.addr().trim();
         let new_addr2 = profile.addr2().trim();
         let new_city = profile.city().trim();
@@ -1009,6 +1028,7 @@ class Pos {
             row.suffix = new_suffix;
             row.legalName = new_legalName;
             row.pronouns = new_pronouns;
+            row.emergencyContact = new_emergencyContact;
             row.badge_name = new_badgename;
             row.badgeNameL2 = new_badgeNameL2;
             row.address_1 = new_addr1;
@@ -1246,7 +1266,7 @@ class Pos {
         let row = {
             perid: this.#new_perid, first_name: person.fname, middle_name: person.mname, last_name: person.lname, suffix: person.suffix,
             legalName: person.legalName, pronouns: person.pronouns, badge_name: person.badge_name, badgeNameL2: person.badgeNameL2,
-            fullName: getFullName(person),
+            fullName: getFullName(person), emergencyContact: person.emergencyContact,
             address_1: person.addr , address_2: person.addr2, city: person.city, state: person.state, postal_code: person.zip,
             open_notes: '', currentAgeType: person.age, currentAgeConId: config.conid,
             country: person.country, email_addr: person.email1, phone: person.phone, active: 'Y', banned: 'N', policies: rowPolicies
@@ -1419,6 +1439,10 @@ class Pos {
     <div class="row">
        <div class="col-sm-3">Phone:</div>
        <div class="col-sm-9">` + data.phone + `</div>
+    </div>
+    <div class="row">
+       <div class="col-sm-3">Emergenct Contact:</div>
+       <div class="col-sm-9">` + data.emergencyContact + `</div>
     </div>
     <div class="row">
        <div class="col-sm-3">Policies:</div>
@@ -1923,6 +1947,7 @@ class Pos {
                     {field: "suffix", visible: false,},
                     {field: "legalName", visible: false,},
                     {field: "pronouns", visible: false,},
+                    {field: "emergencyContact", visible: false,},
                     {title: "Badge Name", field: "badgename", headerFilter: true, headerWordWrap: true, tooltip: true, formatter: 'html',},
                     {title: "Zip", field: "postal_code", headerFilter: true, headerWordWrap: true, tooltip: true, maxWidth: 70, width: 70},
                     {title: "Email Address", field: "email_addr", headerFilter: true, headerWordWrap: true, tooltip: true,},
@@ -2045,6 +2070,7 @@ class Pos {
 // no changes button pressed:
 // if everything is put up next customer
     reviewNoChanges() {
+        clear_message();
         // first check to see if any required fields still exist
         if (this.#reviewMissingItems > 0) {
             if (!confirm("Proceed ignoring check for " + this.#reviewMissingItems.toString() + " missing data items (shown in yellow)?")) {
@@ -2061,7 +2087,7 @@ class Pos {
             ajax_request_action: 'updateCartElements',
             cart_perinfo: JSON.stringify(cart.getCartPerinfo()),
             user_id: this.#user_id,
-            source: config['source'],
+            source: config.source,
         };
         let _this = this;
         clear_message();
@@ -2209,9 +2235,11 @@ class Pos {
     buildOrderSuccess(data) {
         this.#pay_currentOrderId = data.rtn.orderId;
         this.#preTaxAmt = data.rtn.preTaxAmt;
+        this.#netAmount = data.rtn.netAmount;
         this.#taxAmt = data.rtn.taxAmt;
         this.#taxes = data.rtn.taxes;
         this.#totalPaid = data.rtn.totalPaid;
+        this.#totalAmountDue = data.rtn.totalAmountDue;
         show_message("Order #" + this.#pay_currentOrderId + " created.");
         bootstrap.Tab.getOrCreateInstance(this.#pay_tab).show();
         if (this.#payForcePayShown) {
@@ -2240,6 +2268,7 @@ class Pos {
 
 // setPayType: shows/hides the appropriate fields for that payment type
     setPayType(ptype) {
+        clear_message();
         let elcheckno = document.getElementById('pay-check-div');
         let elccauth = document.getElementById('pay-ccauth-div');
         let elonline = document.getElementById('pay-online-div');
@@ -2280,13 +2309,83 @@ class Pos {
                 this.#ccOnlineStarted = true;
             }
         } else {
-            resetCCPay(this.#paymentElementDiv);
+            if (config.creditonline == 1)
+                resetCCPay(this.#paymentElementDiv);
             this.#ccOnlineStarted = false;
         }
         if (ptype == 'terminal') {
             this.#pay_button_pay.innerHTML = 'Send to Terminal';
             this.#pay_button_pay.disabled = false;
         }
+
+        // deal with cash rounding change
+        if (this.#cashRounding > 1) {
+            if (!this.#payTypeRounded && ptype == 'cash') {
+                // compute rounding adjustment
+                let oldTotal = this.#totalAmountDue * currencyMultiplier;
+                let roundedTotal = Math.round(oldTotal / this.#cashRounding) * this.#cashRounding;
+                this.#cashAmountRounded = (roundedTotal - oldTotal) / currencyMultiplier;
+                this.#cashRoundDue.innerHTML = this.#currencyFmt.format(Number(this.#cashAmountRounded).toFixed(2));
+                this.#cashRoundDiv.hidden = this.#cashAmountRounded == 0;
+                this.#totalAmountDue += this.#cashAmountRounded;
+                this.#payAmtDue.innerHTML = '<b>' + this.#currencyFmt.format(Number(this.#totalAmountDue).toFixed(2)) + '</b>';
+
+                if (this.#cashAmountRounded != 0) {
+                    this.#payTypeRounded = true;
+                    this.#roundOrder(this.#pay_currentOrderId, this.#cashAmountRounded);
+                } else {
+                    this.#payTypeRounded = false;
+                }
+            } else if (this.#payTypeRounded) {
+                this.#totalAmountDue -= this.#cashAmountRounded;
+                this.#cashAmountRounded = 0;
+                // clear rounding adjustment
+                this.#cashRoundDue.innerHTML = this.#currencyFmt.format(Number(this.#cashAmountRounded).toFixed(2));
+                this.#cashRoundDiv.hidden = this.#cashAmountRounded == 0;
+                this.#payAmtDue.innerHTML = '<b>' + this.#currencyFmt.format(Number(this.#totalAmountDue).toFixed(2)) + '</b>';
+                this.#payTypeRounded = false;
+                this.#roundOrder(this.#pay_currentOrderId, this.#cashAmountRounded);
+            }
+        } else {
+            this.#cashAmountRounded = 0;
+            this.#cashRoundDiv.hidden = true;
+            this.#payTypeRounded = false;
+        }
+    }
+
+    // make a call to the cc provider to add the appropriate rounding adjustment, being it to add or remove the rounding
+    #roundOrder(orderId, roundAmount) {
+        let _this = this;
+        let postData = {
+            ajax_request_action: 'roundOrder',
+            orderId: orderId,
+            roundAmount: roundAmount,
+            pay_tid: this.#pay_tid,
+        };
+
+        clear_message();
+        $.ajax({
+            method: "POST",
+            url: "scripts/pos_roundOrder.php",
+            data: postData,
+            success: function (data, textstatus, jqxhr) {
+                if (typeof data == 'string') {
+                    show_message(data, 'error');
+                } else if (data.error !== undefined) {
+                    show_message(data.error, 'error');
+                } else if (data.message !== undefined) {
+                    show_message(data.message, 'success');
+                } else if (data.warn !== undefined) {
+                    show_message(data.warn, 'warn');
+                } else if (data.status == 'error') {
+                    show_message(data.data, 'error');
+                }
+                checkRefresh(data);
+            },
+            error: function (jqXHR, textstatus, errorThrown) {
+                showAjaxError(jqXHR, textstatus, errorThrown);
+            },
+        });
     }
 
     onlineCCEntered(token) {
@@ -2304,8 +2403,8 @@ class Pos {
 // payPoll - poll to see if the payment is complete
     payPoll(action) {
         document.getElementById('pollRow').hidden = true;
-        if (action == 1) { // asked to poll for is it complete
-            this.#payPoll = 1;
+        if (action > 0) { // asked to poll for is it complete
+            this.#payPoll = action;
             this.pay('');
             return;
         }
@@ -2371,6 +2470,8 @@ class Pos {
         // and things that continue
         if (data.message !== undefined) {
             show_message(data.message, 'success');
+        } else if (data.success !== undefined) {
+            show_message(data.success, 'success');
         }
 
         document.getElementById('pollRow').hidden = true;
@@ -2394,7 +2495,6 @@ class Pos {
         let ptype = null;
         let crow = null;
         let cprow = null;
-        this.#totalAmountDue = Number(this.#preTaxAmt) + Number(this.#taxAmt) - (Number(this.#couponDiscount) + Number(this.#managerDiscount));
         let pt_cash = document.getElementById('pt-cash').checked;
         let pt_check = document.getElementById('pt-check').checked;
 
@@ -2448,6 +2548,15 @@ class Pos {
             if (pt_cash) {
                 let eltenderedamt = document.getElementById('pay-tendered');
                 tendered_amt = Number(eltenderedamt.value);
+                if (this.#cashRounding > 1) {
+                    let cash = tendered_amt * currencyMultiplier;
+                    if (Math.round(cash % this.#cashRounding) != 0) {
+                        show_message("Cash amount must be a multiple of " + this.#currencyFmt.format(
+                            this.#cashRounding / currencyMultiplier), 'warn');
+                        eltenderedamt.style.backgroundColor = 'var(--bs-warning)';
+                        return;
+                    }
+                }
                 if (tendered_amt + 0.004 < this.#totalAmountDue) {
                     show_message("Cannot pay less than the amount due.",'warn');
                     eltenderedamt.style.backgroundColor = 'var(--bs-warning)';
@@ -2624,7 +2733,9 @@ class Pos {
             pay_tid: this.#pay_tid,
             pay_tid_amt: this.#pay_tid_amt,
             preTaxAmt: this.#preTaxAmt,
+            netAmount: this.#netAmount,
             taxAmt: this.#taxAmt,
+            cashRound: this.#cashAmountRounded,
             totalAmtDue: this.#totalAmountDue,
             couponDiscount: this.#couponDiscount,
             override: this.#payOverride,
@@ -2704,16 +2815,24 @@ class Pos {
 
         // things that stop us cold....
         if (typeof data == 'string') {
-            show_message(data, 'error');
             if (data.hasOwnProperty("cancelled")) {
+                show_message(data, 'error');
                 this.#payPoll = 0;
                 this.#payCurrentRequest = null;
+                this.#pay_button_pay.disabled = false;
+                this.#pay_button_pay.textContent = 'Send to Terminal';
+                document.getElementById('pollRow').hidden = true;
                 return;
             }
-            if (this.#payPoll == 1) {
+            if (this.#payPoll > 0) {
+                show_message(data, this.#payPoll == 2 ? 'warn' : 'error');
                 this.#pay_button_pay.textContent = 'Poll Required...';
+                this.#pay_button_pay.disabled = true;
+                this.#pollButton.disabled = false;
                 document.getElementById('pollRow').hidden = false;
+                this.nextAutoPoll();
             } else {
+                show_message(data, this.#payPoll == 2 ? 'warn' : 'error');
                 this.#pay_button_pay.textContent = this.#payOldText;
             }
             return;
@@ -2721,15 +2840,22 @@ class Pos {
 
         if (data.error !== undefined) {
             // check for follow on actions (stripe)
-            show_message(data.error, 'error');
             if (data.error.includes("cancelled")) {
+                show_message(data.error, 'error');
                 this.#payPoll = 0;
                 this.#payCurrentRequest = null;
-            } else if (this.#payPoll == 1) {
+                this.#pay_button_pay.disabled = false;
+                this.#pay_button_pay.textContent = 'Send to Terminal';
+                document.getElementById('pollRow').hidden = true;
+            } else if (this.#payPoll > 0) {
+                show_message(data.error, this.#payPoll == 2 ? 'warn' : 'error');
                 this.#pay_button_pay.textContent = 'Poll Required...';
                 this.#pay_button_pay.disabled = true;
+                this.#pollButton.disabled = false;
                 document.getElementById('pollRow').hidden = false;
+                this.nextAutoPoll();
             } else {
+                show_message(data.error, 'error');
                 this.#pay_button_pay.textContent = this.#payOldText;
                 this.#ccNonce = null;
             }
@@ -2739,15 +2865,22 @@ class Pos {
         }
 
         if (data.status == 'error') {
-            show_message(data.data, 'error');
             if (data.hasOwnProperty('error') && data.error.hasOwnProperty("cancelled")) {
+                show_message(data.data, 'error');
                 this.#payPoll = 0;
                 this.#payCurrentRequest = null;
-            } else if (this.#payPoll == 1) {
+                this.#pay_button_pay.disabled = false;
+                this.#pay_button_pay.textContent = 'Send to Terminal';
+                document.getElementById('pollRow').hidden = true;
+            } else if (this.#payPoll > 0) {
+                show_message(data.data, this.#payPoll == 2 ? 'warn' : 'error');
                 this.#pay_button_pay.textContent = 'Poll Required...';
                 this.#pay_button_pay.disabled = true;
+                this.#pollButton.disabled = false;
                 document.getElementById('pollRow').hidden = false;
+                this.nextAutoPoll();
             }  else {
+                show_message(data.data, 'error');
                 this.#ccNonce = null;
                 this.#pay_button_pay.textContent = this.#payOldText;
             }
@@ -2778,6 +2911,7 @@ class Pos {
                 document.getElementById('pollRow').hidden = false;
                 this.#pay_button_pay.disabled = true;
                 this.#payPoll = 1;
+                this.startAutoPoll();
                 return;
             }
         }
@@ -2788,9 +2922,53 @@ class Pos {
         this.payShown();
     }
 
+// Auto Poll Terminal Functions
+//      If a terminal is used for this payment, create a wait and auto poll schedule
+//      Sequence is #autoPollSeconds, once, then autoPollSeconds / 2 twice, then every thirty seconds
+    startAutoPoll() {
+        if (this.#payPoll == 0)
+            return;     // safety check, that polling is not happening now
+        this.#autoPollStart = Date.now();
+        this.#autoPollInterval = this.#autoPollStartSeconds;
+        this.#autoPollCount = 0;
+        this.#pollButton = document.getElementById('pay-poll-complete');
+        this.#pollButton.disabled = false;
+
+        setTimeout(autoPoll, this.#autoPollInterval * 1000);
+    }
+
+    autoPoll() {
+        if (this.#payPoll == 0)
+            return;         // already complete or cancelled
+
+        // perform a poll sequence
+        this.#autoPollCount++
+        let now = Date.now();
+        if (now > (this.#autoPollStart + (this.#autoPollLimit * 1000))) {
+            this.#payPoll = 0;
+            return;
+        }
+        this.#pollButton.disabled = true;
+        this.#payPoll = 2;
+        this.pay('');
+    }
+    nextAutoPoll() {
+        if (this.#payPoll == 0)
+            return;         // already complete or cancelled
+
+        if (this.#autoPollCount == 2)
+            this.#autoPollInterval = this.#autoPollInterval / 2;
+        if (this.#autoPollCount > 3)
+            this.#autoPollInterval = 15;
+        setTimeout(autoPoll, this.#autoPollInterval * 1000);
+        console.log("Next Auto Poll set for " + this.#autoPollInterval + " seconds for poll #" + this.#autoPollCount);
+    }
+
 // Create a receipt and email it
-    emailReceipt(receipt_type) {
+    emailReceipt(receipt_type, tid = null) {
         this.#lastReceiptType = receipt_type;
+        if (tid == null)
+            tid = this.#pay_tid;
         // header text
         let header_text = cart.receiptHeader(this.#user_id, this.#pay_tid);
         // server side will print the receipt
@@ -2798,18 +2976,21 @@ class Pos {
             user_id: this.#user_id,
             ajax_request_action: 'printReceipt',
             header: header_text,
-            payTid: this.#pay_tid,
+            payTid: tid,
             //prows: JSON.stringify(cart.getCartPerinfo()),
             //pmtrows: JSON.stringify(cart.getCartPmt()),
             //footer: footer_text,
             receipt_type: receipt_type,
-            email_addrs: this.#emailAddreesRecipients,
+            email_addrs: this.#emailAddressRecipients,
         };
         if (this.#receiptPrinterAvailable || receipt_type == 'email') {
-            if (receipt_type == 'email')
-                this.#pay_button_ercpt.disabled = true;
-            else
-                this.#pay_button_rcpt.disabled = true;
+            if (receipt_type == 'email') {
+                if (this.#pay_button_ercpt != null)
+                    this.#pay_button_ercpt.disabled = true;
+            } else {
+                if (this.#pay_button_rcpt != null)
+                    this.#pay_button_rcpt.disabled = true;
+            }
         }
 
         let _this = this;
@@ -2829,16 +3010,22 @@ class Pos {
                 } else if (data.warn !== undefined) {
                     show_message(data.warn, 'warn');
                 }
-                if (_this.#lastReceiptType == 'email')
-                    _this.#pay_button_ercpt.disabled = false;
-                else
-                    _this.#pay_button_rcpt.disabled = false;
+                if (receipt_type == 'email') {
+                    if (_this.#pay_button_ercpt != null)
+                        _this.#pay_button_ercpt.disabled = false;
+                } else {
+                    if (_this.#pay_button_rcpt != null)
+                        _this.#pay_button_rcpt.disabled = false;
+                }
             },
             error: function (jqXHR, textstatus, errorThrown) {
-                if (_this.#lastReceiptType == 'email')
-                    _this.#pay_button_ercpt.disabled = false;
-                else
-                    _this.#pay_button_rcpt.disabled = false;
+                if (_this.#lastReceiptType == 'email') {
+                    if (_this.#pay_button_ercpt != null)
+                        _this.#pay_button_ercpt.disabled = false;
+                } else {
+                    if (_this.#pay_button_rcpt != null)
+                        _this.#pay_button_rcpt.disabled = true;
+                }
                 showAjaxError(jqXHR, textstatus, errorThrown);
             }
         });
@@ -2907,7 +3094,7 @@ class Pos {
                 regs: regs,
                 user_id: this.#user_id,
                 tid: this.#pay_tid,
-                source: config['source'],
+                source: config.source,
             };
             clear_message();
             $.ajax({
@@ -2971,18 +3158,18 @@ class Pos {
         let emailCheckbox = document.getElementById('emailAddr_' + row.toString());
         let email_address = cart.getEmail(row);
         if (emailCheckbox.checked) {
-            if (!this.#emailAddreesRecipients.includes(email_address)) {
-                this.#emailAddreesRecipients.push(email_address);
+            if (!this.#emailAddressRecipients.includes(email_address)) {
+                this.#emailAddressRecipients.push(email_address);
             }
         } else {
-            if (this.#emailAddreesRecipients.includes(email_address)) {
-                for (let index = 0; index < this.#emailAddreesRecipients.length; index++) {
-                    if (this.#emailAddreesRecipients[index] == email_address)
-                        this.#emailAddreesRecipients.splice(index, 1);
+            if (this.#emailAddressRecipients.includes(email_address)) {
+                for (let index = 0; index < this.#emailAddressRecipients.length; index++) {
+                    if (this.#emailAddressRecipients[index] == email_address)
+                        this.#emailAddressRecipients.splice(index, 1);
                 }
             }
         }
-        this.#pay_button_ercpt.disabled = this.#emailAddreesRecipients.length == 0;
+        this.#pay_button_ercpt.disabled = this.#emailAddressRecipients.length == 0;
     }
 
     checkboxCheck() {
@@ -3047,8 +3234,8 @@ class Pos {
         let unpaidCouponDiscount = cart.getTotalCouponDiscountUnpaid();
         if (unpaidCouponDiscount === this.#couponDiscount)
             totalPaid -= this.#couponDiscount; // if it's in the membership rows,
-        this.#totalAmountDue = this.#taxAmt + totalCart - (totalPaid + Number(this.#couponDiscount) + Number(this.#managerDiscount));
-        if (this.#totalAmountDue < 0.01) { // allow for rounding error, no need to round here
+        let totalAmountDue = this.#taxAmt + totalCart - (totalPaid + Number(this.#couponDiscount) + Number(this.#managerDiscount));
+        if (totalAmountDue < 0.01) { // allow for rounding error, no need to round here
             this.#pay_currentOrderId = null;
             // nothing more to pay
             if (this.#print_tab)
@@ -3082,7 +3269,7 @@ class Pos {
                     this.#receeiptEmailAddresses_div.innerHTML = '<div class="row mt-2"><div class="col-sm-9 p-0">Email receipt to:</div></div>' +
                         email_html;
                     if (email_count == 1) {
-                        this.#emailAddreesRecipients.push(cart.getEmail(this.#last_email_row));
+                        this.#emailAddressRecipients.push(cart.getEmail(this.#last_email_row));
                         setTimeout(checkboxCheck, 100);
                     }
                 }
@@ -3155,7 +3342,7 @@ class Pos {
     <div class="row mt-1">
         <div class="col-sm-2 ms-0 me-2 p-0">Order Total:</div>
         <div class="col-sm-auto m-0 p-0 ms-0 me-2 p-0" id="pay-pre-tax-amt">` +
-                this.#currencyFmt.format(Number(this.#preTaxAmt).toFixed(2)) + `</div>
+                this.#currencyFmt.format(Number(this.#netAmount).toFixed(2)) + `</div>
     </div>
 `;
             if (this.#managerDiscount > 0) {
@@ -3168,7 +3355,7 @@ class Pos {
 `;
             }
             if (this.#couponDiscount > 0) {
-                let pretax = Number(this.#preTaxAmt) - Number(this.#couponDiscount);
+                let netAmt = Number(this.#netAmount) - Number(this.#couponDiscount);
                 pay_html += `
     <div class="row mt-1">
         <div class="col-sm-2 ms-0 me-2 p-0">Coupon:</div>
@@ -3178,7 +3365,7 @@ class Pos {
        <div class="row mt-1">
         <div class="col-sm-2 ms-0 me-2 p-0">Pre-Tax:</div>
         <div class="col-sm-auto m-0 p-0 ms-0 me-2 p-0" id="pay-post-coupon">` +
-                    this.#currencyFmt.format(Number(pretax).toFixed(2)) + `</div>
+                    this.#currencyFmt.format(Number(netAmt).toFixed(2)) + `</div>
     </div>
 `;
             }
@@ -3208,6 +3395,11 @@ class Pos {
                 }
             }
             pay_html += `
+    <div class="row mt-1" id="cash-round-amt-div" hidden>
+        <div class="col-sm-2 ms-0 me-2 p-0">Cash Rounding:</div>
+        <div class="col-sm-auto m-0 p-0 ms-0 me-2 p-0" id="cash-round-due">` +
+                this.#currencyFmt.format(Number(this.#cashAmountRounded).toFixed(2)) + `</div>
+    </div>
     <div class="row mt-1">
         <div class="col-sm-2 ms-0 me-2 p-0"><b>Amount Due:</b></div>
         <div class="col-sm-auto m-0 p-0 ms-0 me-2 p-0" id="pay-amt-due"><b>` +
@@ -3354,6 +3546,9 @@ class Pos {
             this.#receeiptEmailAddresses_div = document.getElementById('receeiptEmailAddresses');
             if (this.#receeiptEmailAddresses_div)
                 this.#receeiptEmailAddresses_div.innerHTML = '';
+            this.#payAmtDue = document.getElementById("pay-amt-due");
+            this.#cashRoundDiv = document.getElementById("cash-round-amt-div");
+            this.#cashRoundDue = document.getElementById("cash-round-due");
         }
         cart.showStartOver();
     }
@@ -3369,6 +3564,8 @@ class Pos {
         this.#current_tab = this.#print_tab;
         this.newPrint = false;
         this.#printActive = true;
+        this.#pay_currentOrderId = null;
+        this.#cashAmountRounded = 0;
 
         if (this.#printedObj == null) {
             this.#newPrint = true;
@@ -3430,13 +3627,12 @@ class Pos {
         let print_html = `<div id='printBody' class="container-fluid form-floating">
 `;
         if (this.#badgePrinterAvailable === false) {
-            print_html += 'No printer selected, unable to print badges.  </div>';
+            print_html += 'No badge printer selected, unable to print badges.  </div>';
             this.#printDiv.innerHTML = print_html;
-            return;
-        }
-        this.#badgeList = [];
-        print_html += cart.printList(this.#newPrint, this.#printedObj);
-        print_html += `
+        } else {
+            this.#badgeList = [];
+            print_html += cart.printList(this.#newPrint, this.#printedObj);
+            print_html += `
     <div class="row mt-4">
         <div class="col-sm-2 ms-0 me-2 p-0">&nbsp;</div>
         <div class="col-sm-auto ms-0 me-2 p-0">
@@ -3444,23 +3640,40 @@ class Pos {
         </div>
     </div>
 `;
+        }
 
-        // now add any receipts
-        let receipts = data.receipts;
-        if (receipts.length > 0) {
-            // we have receipts build the buttons
-            for (let i = 0; i < receipts.length; i++) {
-                let receipt = receipts[i];
-                print_html += `
+        if (this.#receiptPrinterAvailable || this.#ccTerminalAvailable) {
+            // now add any receipts
+            let receipts = data.receipts;
+            if (receipts.length > 0) {
+                // we have receipts build the buttons
+                for (let i = 0; i < receipts.length; i++) {
+                    let receipt = receipts[i];
+                    if (this.#ccTerminalAvailable && receipt.ccPaymentId != '') {
+                    print_html += `
         <div class="row mt-2">
             <div class="col-sm-2 ms-0 me-2 p-0">
                 <button class="btn btn-secondary btn-sm" type="button" onclick="pos.termPrintReceipt('` + receipt.ccPaymentId + `')">
-                    Print CC Receipt
+                    Print Receipt (Term)
                 </button>
             </div>
-            <div class="col-sm-9 ms-2 p-0">` + receipt.fullName + '/' + receipt.time + `</div>
+            <div class="col-sm-9 ms-2 p-0">` + receipt.fullName + ' / ' + receipt.time + ' for ' + this.#currencyFmt.format(Number(receipt.amount)) + `</div>
         </div>
 `;
+                    }
+                    if (this.#receiptPrinterAvailable) {
+                        print_html += `
+        <div class="row mt-2">
+            <div class="col-sm-2 ms-0 me-2 p-0">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="pos.emailReceipt('print','` + receipt.transid + `')">
+                    Print Receipt (Printer)
+                </button>
+            </div>
+            <div class="col-sm-9 ms-2 p-0">` + receipt.fullName + ' / ' + receipt.time + ' for ' + this.#currencyFmt.format(Number(receipt.amount)) + `</div>
+        </div>
+`;
+                    }
+                }
             }
         }
 
@@ -3602,7 +3815,7 @@ class Pos {
     // combined exit change check
     confirmExit(event) {
         event.preventDefault();
-        if (this.#payPoll == 1)
+        if (this.#payPoll > 0)
             return "You are leaving without polling the terminal for payment completion.\n" +
                 'Please use the "Payment Complete" button to check if the payment is complete,\n' +
                 'or the "Cancel Payment" buttons to cancel the payment request and release the terminal.\n' +
@@ -3618,7 +3831,7 @@ class Pos {
     onExit() {
         let _this = this;
         // if they have a terminal action in process, as if they want to leave install of 'poll' for it's status
-        if (this.#payPoll == 1) {
+        if (this.#payPoll > 0) {
             let currentOrder = this.#pay_currentOrderId;
             let user_id = this.#user_id;
             this.#pay_currentOrderId = null;
@@ -3766,4 +3979,9 @@ function pos_add_new() {
 
 function pos_add_new2() {
     pos.add_new2();
+}
+
+function autoPoll() {
+    console.log("global autopoll calling pos.autopoll");
+    pos.autoPoll();
 }

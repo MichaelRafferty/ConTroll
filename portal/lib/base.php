@@ -307,13 +307,13 @@ function isWebRequest() {
 
 // getPersonInfo - retrieve the data for the logged in person
 // build info array about the account holder or the person passed
-function getPersonInfo($conid, $personType = null, $personId = null, $minimal = false) {
+function getPersonInfo($conid, $personType = null, $personId = null, $minimal = false, $cart = false) {
     if ($personType == null || $personId == null) {
         $personType = getSessionVar('idType');
         $personId = getSessionVar('id');
         $pmId = $personId;
         $pmType = $personType;
-        $getMemberships = false;
+        $getMemberships = $cart;
     } else {
         $pmType = getSessionVar('idType');
         $pmId = getSessionVar('id');
@@ -323,7 +323,7 @@ function getPersonInfo($conid, $personType = null, $personId = null, $minimal = 
         $pfield = 'perid';
         $personSQL = <<<EOS
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-    p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.formerGoH, p.deceased,
+    p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, p.formerGoH, p.deceased,
     IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType,
     p.banned, p.creation_date, p.update_date, p.change_notes, p.active, p.managedBy, p.lastVerified, 'p' AS personType,
     p.fullName, pm.fullName AS managedByName
@@ -335,7 +335,7 @@ EOS;
         $pfield = 'newperid';
         $personSQL = <<<EOS
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-    p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, 'N' AS formerGoH, 'N' AS deceased,
+    p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, 'N' AS formerGoH, 'N' AS deceased,
     IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType, p.fullName,
     'N' AS banned, p.createtime AS creation_date, 'Y' AS active, p.managedByNew, p.managedBy, p.lastVerified, 'n' AS personType,
     CASE
@@ -441,11 +441,11 @@ EOS;
             }
            $memberships = [];
            $mQ = <<<EOS
-SELECT r.id, r.create_date, r.memId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount, r.perid, r.newperid,
+SELECT r.id, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount, r.perid, r.newperid,
        m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online,
        IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType
 FROM reg r
-JOIN memList m ON m.id = r.memId
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
 JOIN $ptable p ON p.id = r.$rfield
 WHERE r.$rfield = ? AND r.conid IN (?, ?) AND status IN ('unpaid', 'paid', 'plan', 'upgraded')
     AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
@@ -462,20 +462,20 @@ EOS;
            $allMemberships = [];
            if ($personType == 'p') {
                $mQ = <<<EOS
-SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
+SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
        m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online, 
        IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType
 FROM reg r
-JOIN memList m ON m.id = r.memId
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
 JOIN perinfo p ON p.id = r.perid
 LEFT OUTER JOIN perinfo pm ON p.managedBy = pm.id
 WHERE r.conid IN (?, ?) AND (pm.id = ? OR p.id = ?) AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
 UNION
-SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
+SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
        m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online,
        IFNULL(n.currentAgeConId, -1) AS currentAgeConId, IFNULL(n.currentAgeType, '') AS currentAgeType
 FROM reg r
-JOIN memList m ON m.id = r.memId
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
 JOIN newperson n ON n.id = r.newperid
 LEFT OUTER JOIN perinfo pm ON n.managedBy = pm.id
 WHERE r.conid IN (?, ?) AND (pm.id = ?) AND n.perid IS NULL
@@ -484,11 +484,11 @@ EOS;
                $mR = dbSafeQuery($mQ, 'iiiiiii', array ($conid, $conid + 1, $pmId, $pmId, $conid, $conid + 1, $pmId));
            } else {
                $mQ = <<<EOS
-SELECT r.id, r.create_date, r.memId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount, r.perid, r.newperid,
+SELECT r.id, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount, r.perid, r.newperid,
        m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online,
        IFNULL(n.currentAgeConId, -1) AS currentAgeConId, IFNULL(n.currentAgeType, '') AS currentAgeType
 FROM reg r
-JOIN memList m ON m.id = r.memId
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
 JOIN newperson n ON n.id = r.newperid
 LEFT OUTER JOIN newperson nm ON n.managedByNew = nm.id
 WHERE r.conid IN (?, ?) AND (nm.id = ? OR n.id = ?) AND n.perid IS NULL
@@ -499,6 +499,54 @@ EOS;
            if ($mR !== false) {
                while ($row = $mR->fetch_assoc()) {
                    $allMemberships[] = $row;
+               }
+           }
+
+           if ($cart) {
+               $loginType = getSessionVar('idType');
+               $loginId = getSessionVar('id');
+               if ($loginId == $personId && $loginType == $personType && $info['managedByName'] != null && $info['managedByName'] != '') {
+                   if ($personType == 'p') {
+                       $managerId = $info['managedBy'];
+                       $mQ = <<<EOS
+SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
+       m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online, 
+       IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType
+FROM reg r
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
+JOIN perinfo p ON p.id = r.perid
+WHERE r.conid IN (?, ?) AND (p.id = ?) AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
+EOS;
+                       $mR = dbSafeQuery($mQ, 'iii', array ($conid, $conid + 1, $managerId));
+                   } else {
+                       $managerId = $info['managedBy'];
+                       $managerIdNew = $info['managedByNew'];
+                       $mQ = <<<EOS
+SELECT r.id, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount, r.perid, r.newperid,
+       m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online,
+       IFNULL(n.currentAgeConId, -1) AS currentAgeConId, IFNULL(n.currentAgeType, '') AS currentAgeType
+FROM reg r
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
+JOIN newperson n ON n.id = r.newperid
+WHERE r.conid IN (?, ?) AND (n.id = ?) AND n.perid IS NULL
+UNION
+SELECT r.id, r.perid, r.newperid, r.create_date, r.memId, r.mldId, r.conid, r.status, r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
+       m.label, m.memType, m.memCategory, m.memAge, m.startdate, m.enddate, m.online, 
+       IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType
+FROM reg r
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
+JOIN perinfo p ON p.id = r.perid
+WHERE r.conid IN (?, ?) AND (p.id = ?) AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
+ORDER BY create_date;
+EOS;
+                       $mR = dbSafeQuery($mQ, 'iiiiii', array ($conid, $conid + 1, $managerIdNew, $conid, $conid + 1, $managerId));
+                   }
+
+                   if ($mR !== false) {
+                       while ($row = $mR->fetch_assoc()) {
+                           $allMemberships[] = $row;
+                       }
+                   }
                }
            }
         $info['allMemberships'] = $allMemberships;

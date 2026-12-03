@@ -49,29 +49,35 @@ FROM reg r
 LEFT OUTER JOIN regActions h ON h.regid = r.id AND h.action = 'print'
 WHERE r.id = ?
 )
-SELECT DISTINCT r.id, r.perid, r.price, r.couponDiscount, r.paid, r.status, r.memId, m.label, m.memAge, m.memCategory, m.memType,
-                m.glNum, m.glLabel,
-                r1.id AS nextid, r1.status as nextstatus, m1.label as nextlabel, h.printCnt, p.first_name, p.last_name
+SELECT DISTINCT r.id, r.perid, r.price, r.couponDiscount, r.paid, r.status, r.memId, r.mldId, m.label, m.memAge, m.memCategory, m.memType,
+                m.glNum, r1.id AS nextid, r1.status as nextstatus, m1.label as nextlabel, h.printCnt, p.first_name, p.last_name, m.startdate, m.enddate
 FROM reg r
-JOIN memList m ON (r.memId = m.id)
+JOIN memListFull m ON (r.memId = m.id AND r.mldId = m.mdId)
 JOIN perinfo p ON (r.perid = p.id)
 JOIN prints h
 LEFT OUTER JOIN reg r1 ON (r1.conid = ? AND r.perid = r1.perid AND r1.status IN ('paid', 'unpaid', 'plan', 'upgraded'))
-LEFT OUTER JOIN memList m1 ON (r1.memId = m1.id)
+LEFT OUTER JOIN memListFull m1 ON (r1.memId = m1.id AND r1.mldId = m1.mdId)
 WHERE r.conid = ? AND r.id = ?; 
 EOS;
 
 $matchMem = <<<EOS
-SELECT CASE WHEN m.price = ? THEN 1 ELSE 999 END AS priceMatch, m.price, m.id, glNum glLabel
-FROM memList m
-WHERE m.memCategory = ? AND m.memType = ? AND m.memAge = ? AND m.label = ? AND m.conid = ?
-ORDER BY 1,2,3;
+SELECT m.price, m.id, m.mdId, m.glNum
+FROM memListFull m
+WHERE m.memCategory = ? AND m.memType = ? AND m.memAge = ? AND m.label = ? AND m.conid = ? AND m.price = 0
+AND SUBSTRING(m.notes, 1, 24) = 'Auto created by rollover'
+ORDER BY 2,3;
 EOS;
 
 $newMemI = <<<EOS
-INSERT INTO memList(conid, sort_order, memCategory, memType, memAge, label, notes, price, startdate, enddate, atcon, online, glNum, glLabel)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO memList(conid, sort_order, memCategory, memType, memAge, label, notes, atcon, online)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?);
 EOS;
+
+$newMemD = <<<EOS
+INSERT INTO memListDates(memId, price, startdate, enddate)
+VALUES(?, 0, ?, ?);
+EOS;
+
 
 foreach ($rolloverList as $badgeId => $rollover) {
     $result = dbSafeQuery($validateSQL, 'iiii', array($badgeId, $nextcon, $conid, $badgeId));
@@ -97,7 +103,6 @@ foreach ($rolloverList as $badgeId => $rollover) {
     $price = $membership['price'];
     $startdate = $membership['startdate'];
     $glNum = $membership['glNum'];
-    $glLabel = $membership['glLabel'];
 
     // handle common case that membership cannot exist already for next con
     if ($membership['nextid'] != null) {
@@ -135,20 +140,32 @@ foreach ($rolloverList as $badgeId => $rollover) {
             // a match is found, the matching price is the best choice, but if not, it will use the lowest price/memId
             $matchL = $matchR->fetch_assoc();
             $rolloverList[$badgeId]['newid'] = $matchL['id'];
+            $rolloverList[$badgeId]['newMdId'] = $matchL['mdId'];
             $matchR->free();
         } else {
             $matchR->free();
-            // none found, create one
-            //conid, sort_order, memCategory, memType, memAge, label, notes, price, startdate, enddate, atcon, online)
+            // compute next year, can't depend on nextcon
             $nextYear = substr(startEndDateToNextYear($startdate), 0, 4);
-            $newId = dbSafeInsert($newMemI, 'iisssssdssssss', array($nextcon, 999999, $memCategory, $memType, $memAge, $label,
-                "Auto created by rollover", $price, $nextYear . "/01/01 00:00", $nextYear . '/01/01 00:00', 'N', 'N', $glNum, $glLabel));
+            // none found, create one
+            // ok we know none exist as a memList, so first create the memlist entry
+            $newId = dbSafeInsert($newMemI, 'iisssssss', array ($nextcon, 90000, $memCategory, $memType, $memAge, $label,
+                'Auto created by rollover (Do not change this note)', 'N', 'N'));
+
             if ($newId === false) {
-                $response['error'] = "Cannot rollover $badgeId ($perid: $first_name $last_name) due to auto create insert failure";
+                $response['error'] = "Cannot rollover $badgeId ($perid: $first_name $last_name) due to auto create of memList insert failure";
+                ajaxSuccess($response);
+                return false;
+            }
+            // now we need a memListDate entry for it.
+            //memid, price,startdate, enddate
+            $newMdId = dbSafeInsert($newMemD, 'iss', array($newId, $nextYear . '/01/01 00:00', $nextYear . '/01/01 00:00'));
+            if ($newMdId === false) {
+                $response['error'] = "Cannot rollover $badgeId ($perid: $first_name $last_name) due to auto create memListDates insert failure";
                 ajaxSuccess($response);
                 return false;
             }
             $rolloverList[$badgeId]['newid'] = $newId;
+            $rolloverList[$badgeId]['newMdId'] = $newMdId;
         }
     }
 }
@@ -177,17 +194,18 @@ SET reg.status = 'rolled-over', updatedBy = ?
 WHERE reg.id = ? AND reg.conid = ?;
 EOS;
 $insSql = <<<EOS
-INSERT INTO reg(conid, perid, create_date, price, couponDiscount, paid, status, memId, create_trans, complete_trans, priorRegId, create_user)
-VALUES(?, ?, CURRENT_TIMESTAMP, 0, 0, 0, 'paid', ?, ?, ?, ?, ?);
+INSERT INTO reg(conid, perid, create_date, price, couponDiscount, paid, status, memId, mldId, create_trans, complete_trans, priorRegId, create_user)
+VALUES(?, ?, CURRENT_TIMESTAMP, 0, 0, 0, 'paid', ?, ?, ?, ?, ?, ?);
 EOS;
 $insNoteSQL = <<<EOS
-insert into regActions(logdate, source, userid, tid, regid, action,notes)
+INSERT INTO regActions(logdate, source, userid, tid, regid, action,notes)
 values(now(),?,?,?,?,'notes', ?);
 EOS;
 
 foreach ($rolloverList as $basdgeId => $rollover) {
     // mark prior membership as rolled-over
     $newMemId = $rollover['newid'];
+    $newMdId = $rollover['newMdId'];
 
     // update old reg as rolled over
     $numrows = dbSafeCmd($upgsql, 'iii', array ($user_perid, $badgeId, $conid));
@@ -198,7 +216,7 @@ foreach ($rolloverList as $basdgeId => $rollover) {
     }
 
     // insert new reg
-    $newid = dbSafeInsert($insSql, 'iiiiiii', array ($nextcon, $perid, $newMemId, $newtid, $newtid, $badgeId, $user_perid));
+    $newid = dbSafeInsert($insSql, 'iiiiiiii', array ($nextcon, $perid, $newMemId, $newMdId, $newtid, $newtid, $badgeId, $user_perid));
     if ($newid === false) {
         $response['error'] = "Failed inserting rolled over badge for $badgeId ($perid: $first_name $last_name) of $newMemId";
         ajaxSuccess($response);

@@ -19,6 +19,9 @@ function drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, $class,
         case 'addr':
             $addrStar = '<span class="text-danger">&bigstar;</span>';
     }
+
+    loadCustomText('profile', 'profile', getConfValue('global', 'customText'), 'production', true);
+    $emergencyContactDesc = returnCustomText('profile/emergencyContact', 'profile/profile/');
     $tabindex = $tabIndexStart;
     $yearahead = false;
     if ($editEmail == false) {
@@ -171,11 +174,12 @@ function drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, $class,
                        $tabindex += 10; ?>"/>
         </div>
         <div class='col-sm-auto'>
-            <label for="<?php echo $idPrefix . 'age'; ?>" class='form-label-sm'>
+            <label for="<?php echo $idPrefix . 'age'; ?>" class='form-label-sm' )">
                 <span id="ageasofLabel" class='text-dark' style='font-size: 10pt;'><?php echo $firstStar; ?>Age as of <?php echo $ageByDate;
                 ?></span></label><br/>
             <div class="mt-1">
-                <select name='age' id='<?php echo $idPrefix . 'age'; ?>' tabindex="<?php echo $tabindex; $tabindex += 10;?>">
+                <select name='age' id='<?php echo $idPrefix . 'age'; ?>' onchange="profile.ageChanged('<?php echo $idPrefix . 'age' ?>');"
+                    tabindex="<?php echo $tabindex; $tabindex += 10;?>">
                     <option value="">--Select Age Bracket--</option>
                     <?php
                         foreach ($ageList as $age) {
@@ -193,6 +197,30 @@ function drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, $class,
                 If you have any paid or plan memberships in this age bracket, contact Registration at
                 <a href="mailto:<?php echo escape_quotes($con['regemail']); ?>"><?php echo $con['regemail']; ?></a> for assistance.</p>
             </div>
+        </div>
+    </div>
+    <div class='row' id="<?php echo $idPrefix . 'ecRowDiv'; ?>">
+        <div class='col-sm-auto'>
+            <label for="<?php echo $idPrefix . 'emergencyContact'; ?>" class='form-label-sm'><span class='text-dark' style='font-size: 10pt;'>
+                <span id="<?php echo $idPrefix . 'ecStarSpan';?>"><?php echo $firstStar; ?></span>Emergency Contact</label>
+<?php if ($emergencyContactDesc != '') { ?>
+            <span class="small"><a href='#' onclick='$("#<?php echo $idPrefix . 'ecTip';?>Tip").toggle();return false;'>
+                    <img src="/lib/infoicon.png"  alt="click this info icon for more information" style="max-height: 25px;"
+                         tabindex="<?php echo $tabindex; $tabindex += 1;?>"/>
+            </a></span>
+            <div id='<?php echo $idPrefix . 'ecTip';?>Tip' class='padded highlight' style='display:none'>
+                <p class='text-body'><?php echo $emergencyContactDesc; ?>
+                    <span class='small'><a href='#' onclick='$("#<?php echo $idPrefix . 'ecTip';?>Tip").toggle();return false;'>
+                          <img src='/lib/closeicon.png' alt='click this close icon to close the more information window' style='max-height: 25px;'
+                               tabindex="<?php echo $tabindex; $tabindex += 2;?>"/>
+                        </a></span>
+                </p>
+            </div>
+<?php } ?>
+            <br/>
+            <textArea class='form-control-sm'  name='emergencyContact' id='<?php echo $idPrefix . 'emergencyContact'; ?>'
+                rows='5'  cols='80', maxlength='2047' tabindex="<?php echo $tabindex;
+                       $tabindex += 10; ?>"></textArea>
         </div>
     </div>
 <?php
@@ -286,7 +314,8 @@ function drawEditPersonBlock($con, $countryOptions, $useUSPS, $policies, $class,
                             class='text-danger'>&bigstar;</span>Membership Type</span></label><br/>
             <select id='<?php echo $idPrefix . 'memId'; ?>' name='memId' style="max-width:90%;" tabindex="<?php echo $tabindex; $tabindex += 10;?>">
                 <?php foreach ($membershipTypes as $memType) { ?>
-                    <option value='<?php echo $memType['id']; ?>'><?php echo $memType['label']; ?> ($<?php echo $memType['price']; ?>)</option>
+                    <option value='<?php echo $memType['id'] . ':' . $memType['mdId']; ?>'><?php echo $memType['label']; ?> ($<?php echo $memType['price']; ?>)
+                    </option>
                 <?php } ?>
             </select>
         </div>

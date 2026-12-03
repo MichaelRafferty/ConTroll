@@ -7,6 +7,7 @@ require_once('../../lib/purchase.php');
 require_once('../../lib/coupon.php');
 require_once('../../lib/log.php');
 require_once('../../lib/tax.php');
+require_once('../../lib/receipt.php');
 require_once('../../lib/cc__load_methods.php');
 require_once('../../lib/email__load_methods.php');
 
@@ -19,13 +20,9 @@ $response = array('post' => $_POST, 'get' => $_GET);
 
 $condata = get_con();
 $conid=$condata['id'];
-$conf = get_conf('con');
-$portal_conf = get_conf('portal');
-$ini = get_conf('reg');
-$log = get_conf('log');
 load_cc_procs();
 load_email_procs();
-logInit($log['reg']);
+logInit(getConfValue('log', 'reg'));
 
 $response['conid'] = $conid;
 
@@ -61,6 +58,7 @@ if (array_key_exists('location_portal', $cc)) {
 } else {
     $ccLocation = 'Unknown';
 }
+$ccType = $cc['type'];
 
 $loginId = getSessionVar('id');
 $loginType = getSessionVar('idType');
@@ -71,12 +69,13 @@ $nonce = $_POST['nonce'];
 $amount = $_POST['amount'];
 $planRec = $_POST['planRec'];
 $existingPlan = $_POST['existingPlan'];
+$finalPayment = $_POST['finalPayment']; //TODO: questioning this one
 $planPayment = $_POST['planPayment'];
 $orderId = $_POST['orderId'];
 $source = 'portal';
 
 if ($newplan) {
-    $amount = $planRec['currentPayment'];
+    $amount = $planRec['dueToday'];
 }
 
 if (array_key_exists('couponDiscount', $_POST)) {
@@ -90,10 +89,11 @@ if (array_key_exists('preCouponAmountDue', $_POST)) {
     $preCouponAmountDue = $amount;
 }
 
-if (array_key_exists('taxAmount', $_POST)) {
-    $taxAmount = $_POST['taxAmount'];
-    if ($newplan)
-        $amount += $taxAmount;
+if (array_key_exists('taxAmount', $_POST) && $ccType ) {
+    $taxAmount = round($_POST['taxAmount'], 2);
+    if ($newplan && $ccType == 'square') {
+        $taxAmount = 0;
+    }
 } else {
     $taxAmount = 0;
 }
@@ -102,6 +102,12 @@ if (array_key_exists('preTaxAmount', $_POST)) {
     $preTaxAmount = $_POST['preTaxAmount'];
 } else {
     $preTaxAmount = $amount;
+}
+
+if (array_key_exists('netAmount', $_POST)) {
+    $netAmount = $_POST['netAmount'];
+} else {
+    $netAmount = $amount;
 }
 
 if (array_key_exists('badges', $_POST)) {
@@ -146,8 +152,12 @@ EOS;
         $valid = true;
         while ($badgeL = $badgeRegR->fetch_assoc()) {
             $reg = $badges[$badgeIndex[$badgeL['id']]]; // get the passed reg record
+            if ($reg['paid'] === null)
+                $reg['paid'] = 0;
+            if ($badgeL['paid'] === null)
+                $badgeL['paid'] = 0;
             // compare the fields
-            if ($reg['memId'] != $badgeL['memId'] || $reg['conid'] != $badgeL['conid'] || $reg['status'] != $badgeL['status'] ||
+            if ($reg['memId'] != $badgeL['memId'] || $reg['conid'] != $badgeL['conid'] ||
                 $reg['price'] != $badgeL['price'] || $reg['paid'] != $badgeL['paid'])
                 $valid = false;
         }
@@ -201,7 +211,11 @@ $phone = $info['phone'];
 
 $referenceId = $transId . '-' . 'pay-' . time();
 
+$currency = cc_getCurrency();
+$currencyMultiplier = get_currencyMultiplier($currency);
+
 $order = cc_fetchOrder($source, $orderId, true);
+$amount = round($amount, 2);
 if ($order != null) {
     if ($amount != $order['totalAmountDue']) {
         error_log('bad total: post=' . $amount . ', order=' . $order['totalAmountDue']);
@@ -209,7 +223,8 @@ if ($order != null) {
         exit();
     }
 
-    if ($taxAmount != $order['taxAmount']) {
+    // test uses no multiplication, stripe uses multiplication, square??, check for both ways
+    if (round($taxAmount * $currencyMultiplier) != $order['taxAmount'] && $taxAmount != $order['taxAmount']) {
         error_log('bad tax: post=' . $taxAmount . ', order=' . $order['taxAmount']);
         ajaxSuccess(array ('status' => 'error', 'error' => 'Unable to process, bad tax sent to Server'));
         exit();
@@ -217,7 +232,7 @@ if ($order != null) {
 
     $customerId = $order['customerId'];
 } else
-    $customerId = $conf['id'] . "-$loginType-$loginId";
+    $customerId = $condata['id'] . "-$loginType-$loginId";
 
 if ($amount > 0) {
     $results = array (
@@ -230,8 +245,12 @@ if ($amount > 0) {
         'referenceId' => $referenceId,
         'transid' => $transId,
         'preTaxAmt' => $preTaxAmount,
+        'netAmount' => $netAmount,
         'taxAmt' => $taxAmount,
         'total' => $amount,
+        'newPlan' => $newplan,
+        'planPayment' => $planPayment,
+        'finalPayment' => $finalPayment,
         'price' => null,
         'badges' => null,
         'change' => 0,
@@ -272,6 +291,29 @@ if ($amount > 0) {
     else
         $nonceCode = $nonce;
 
+
+    // need to build the regular tax structure of a non plan payment if its a square new plan
+    if ($ccType == 'square' && $newplan == 1) {
+        // first look over the order items and rebuild the tax items from it
+        $phpOrder = json_decode(json_encode($order['order']), true);
+        $taxes = [];
+        $taxAmt = 0;
+        foreach ($phpOrder['line_items'] as $item) {
+            if (str_contains($item['uid'], '-tax')) {
+                $taxid = substr(strrchr($item['uid'], '-'), 1);
+                $itemTaxAmt = round($item['base_price_money']['amount'] / 100, 2);
+                if (array_key_exists($taxid, $taxes))
+                    $taxes[$taxid] = round($taxes[$taxid] + $itemTaxAmt, 2);
+                else
+                    $taxes[$taxid] = $itemTaxAmt;
+
+                $taxAmt += $itemTaxAmt;
+            }
+        }
+        $order['taxes'] = $taxes;
+        $taxAmt = round($taxAmt, 2);
+    }
+
 // now the main payment
     if ($taxAmt > 0)
         $taxes = $order['taxes'];
@@ -285,13 +327,13 @@ if ($amount > 0) {
         $taxSql = ", $taxSql";
 
     $txnQ = <<<EOS
-INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, time, cc_approval_code, cashier, 
+INSERT INTO payments(transid, type,category, description, source, pretax, tax, amount, netAmount, time, cc_approval_code, cashier, 
     cc, nonce, cc_txn_id, txn_time, receipt_url, receipt_id, userPerid, status, ccPaymentId $taxFields)
-VALUES (?,?,'reg',?,'portal',?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
+VALUES (?,?,'reg',?,'portal',?,?,?,?,now(),?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? $taxSql);
 EOS;
-    $typestr = 'issdddsissssssiss' . $taxStr;
+    $typestr = 'issddddsissssssiss' . $taxStr;
     $cashier = $loginType == 'p' ? $loginId : null;
-    $paramarray = array ($transId, $paymentType, $description, $preTaxAmt, $taxAmt, $approved_amt, $auth, $cashier,
+    $paramarray = array ($transId, $paymentType, $description, $preTaxAmt, $taxAmt, $approved_amt, $netAmount, $auth, $cashier,
         $last4, $nonceCode, $paymentId, $txTime, $receiptUrl, $receiptNumber, $loginId, $status, $paymentId);
     $txnid = dbSafeInsert($txnQ, $typestr, array_merge($paramarray, $taxValues));
     $approved_amt = $rtn['amount'];
@@ -303,11 +345,11 @@ EOS;
 if ($webCouponDiscount > 0) {
     // Insert the payment record for the coupon
     $ipQ = <<<EOS
-INSERT INTO payments(transid, type, category, description, source, pretax, tax, amount, time, status) 
-VALUES (?, 'coupon', 'reg', ?, 'online', ?, 0, ?, now(), 'APPLIED');
+INSERT INTO payments(transid, type, category, description, source, pretax, tax, amount, netAmount, time, status) 
+VALUES (?, 'coupon', 'reg', ?, 'online', ?, 0, ?, ?, now(), 'APPLIED');
 EOS;
     $couponDesc = $coupon['id'] . ':' . $coupon['code'] . ' - ' . $coupon['name'];
-        $cpmtID = dbSafeInsert($ipQ, 'isdd', array($transId, $couponDesc, $webCouponDiscount, $webCouponDiscount));
+        $cpmtID = dbSafeInsert($ipQ, 'isdDd', array($transId, $couponDesc, $webCouponDiscount, $webCouponDiscount, $webCouponDiscount));
     $coupon['totalDiscount'] = $webCouponDiscount;
 }
 
@@ -322,16 +364,16 @@ if ($newplan == 1) {
     $iQ = <<<EOS
     INSERT INTO payorPlans (planId, conid, $pfield, initialAmt, nonPlanAmt, downPayment, minPayment, finalPayment,
                             openingBalance, numPayments, daysBetween, payByDate, payType, reminders, 
-                            createTransaction, balanceDue, updateBy)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            createTransaction, balanceDue, orderid, updateBy)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     
     EOS;
-    $typestr = 'iiiddddddiisssidi';
+    $typestr = 'iiiddddddiisssidsi';
     $planData = $planRec['plan'];
     $valArray = array($planData['id'], $conid, $loginId, $planRec['totalAmountDue'], $planRec['nonPlanAmt'], $planRec['downPayment'], $planRec['paymentAmt'],
         $planRec['finalPaymentAmt'],
         $planRec['planAmt'], $planRec['numPayments'], $planRec['daysBetween'], $planData['payByDate'], $planData['payType'], $planData['reminders'],
-        $transId, $planRec['balanceDue'], $loginId);
+        $transId, $planRec['balanceDue'], $orderId, $loginId);
     $newPlanId = dbSafeInsert($iQ, $typestr, $valArray);
     if ($newPlanId == false || $newPlanId < 0) {
         labeled_logWrite('p/portalPayment-plan create error', array("plan msg"=>"create of plan failed", "plan data" => $valArray ));
@@ -340,7 +382,7 @@ if ($newplan == 1) {
     }
     $planRec['payorPlanId'] = $newPlanId;
 } else if ($planPayment == 1) {
-    // update the plan for the payment
+    // update the existing plan for the payment
     $allocateAmt = $amount;
     $uQ = <<<EOS
 UPDATE payorPlans SET balanceDue = balanceDue - ?, updateBy = ?
@@ -372,12 +414,13 @@ EOS;
     $valArray = array($existingPlan['id'], $paymentNbr, $dueDate, $existingPlan['minPayment'], $amount, $txnid, $transId);
     $paymntkey = dbSafeInsert($iQ, $typestr, $valArray);
 
-    // now allocate the payment to the items in the plan
+    // now allocate the payment on an existing plan to the items in the plan
     // $amount needs to be allocated across each item based on it's unpaid balances
+
     $bQ = <<<EOS
 SELECT r.*, r.id as regid, m.conid AS mConid, m.memCategory, m.memType, m.memAge, m.label, m.price AS mPrice, m.startdate, m.enddate
 FROM reg r
-JOIN memList m ON (m.id = r.memId)
+JOIN memListFull m ON (m.id = r.memId AND m.mdId = r.mldId)
 WHERE planId = ? AND status = 'plan';
 EOS;
     $bR = dbSafeQuery($bQ, 'i', array($existingPlan['id']));
@@ -394,7 +437,7 @@ EOS;
         $bR->free();
 
         if ($balance > 0) {
-            $rows_upd += allocateBalance($allocateAmt, $regs, $conid, $existingPlan['id'], $transId, true);
+            $rows_upd += allocateBalance($allocateAmt, $regs, $conid, $existingPlan['id'], $transId, true, false);
         }
     }
 }
@@ -416,19 +459,20 @@ $txnU = dbSafeCmd($txnUpdate, 'ddissi',
 $upgradedCnt = 0;
 if ($amount > 0 && $planPayment != 1) {
     $balance = $approved_amt + $webCouponDiscount;
-    // first all the out of plan ones
-    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, false);
+    // first all the out of plan ones (note, still need both parts to get the inclusive and the exclusive taxes separated out
+    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, false, true);
+    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, false, false);
 
     // now all the in plan ones
     // figure out the percentage to apply to each
-    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, true);
+    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, true, true);
+    $rows_upd += allocateBalance($balance, $badges, $conid, $newPlanId, $transId, true, false);
 }
 if ($amount > 0) {
-    $body = getEmailBody($transId, $info, $badges, $coupon, $planPayment == 1 ? $existingPlan : $planRec, $rtn['rid'], $rtn['url'],
-        $rtn['amount'], $rtn['preTaxAmt'], $rtn['taxAmt'], $taxes, $planPayment );
+    [$body, $bodyHtml] = getEmailBody($transId, $info, $coupon, $planPayment == 1 ? $existingPlan : $planRec, $rtn['amount'], $planPayment);
 
 } else {
-    $body = getNoChargeEmailBody($results, $info, $badges);
+    [$body, $bodyHtml] = getNoChargeEmailBody($transId, $info);
 }
 
 if ($planRecast == 1) {
@@ -449,9 +493,28 @@ if ($planRecast == 1) {
     }
 }
 
-$return_arr = send_email($conf['regadminemail'],
+// now if worldcon, clear the wsfsNOM's for WSFS paid
+$worldcon = getConfValue('portal', 'worldcon', 0) == 1;
+if ($worldcon) {
+    $wsfs = getConfValue('portal', 'wsfsCategory', 'wsfs');
+    $wsfsNom = getConfValue('portal', 'wsfsnomCategory', 'wsfsNom');
+
+    // faster to clear everything as would have to walk every perid/newperid in the transaction
+    $wfQ = <<<EOS
+UPDATE reg rn
+JOIN memList mn ON rn.memId = mn.id
+JOIN reg rw ON (rn.perid IS NOT NULL AND rn.perid = rw.perid) OR (rn.perid IS NULL AND rn.newperid = rw.newperid)
+JOIN memList mw ON rw.memId = mw.id
+SET rn.status = 'cancelled'
+WHERE rn.status = 'paid' AND rw.status = 'paid' AND mn.memCategory = ? AND mw.memCategory = ?;
+EOS;
+
+    $canUpd = dbSafeCmd($wfQ, 'ss', array($wsfsNom, $wsfs));
+}
+
+$return_arr = send_email(getConfValue('con', 'regadminemail'),
     trim($info['email_addr']), /* cc */ getConfValue('con', 'regconfirmcc', null),
-    /* subject */ $condata['label'] . ' Registration Portal Payment Receipt', $body, /* htmlbody */ null);
+    /* subject */ $condata['label'] . ' Registration Portal Payment Receipt', $body, /* htmlbody */ $bodyHtml);
 
 if (array_key_exists('error_code', $return_arr)) {
     $error_code = $return_arr['error_code'];
@@ -489,9 +552,9 @@ unsetSessionVar('totalDue');
 ajaxSuccess($response);
 return;
 
-// now all the in plan ones
+// now all the regs that are included in a transaction involving payment plan (new or existing)
 // figure out the percentage to apply to each
-function allocateBalance(&$balance, &$badges, $conid, $newPlanId, $transId, $planOnly) {
+function allocateBalance(&$balance, &$badges, $conid, $newPlanId, $transId, $planOnly, $taxOnly = false) {
     // now all the in plan ones
     // figure out the percentage to apply to each
     $totalOwed = 0;
@@ -520,7 +583,7 @@ EOS;
 
     $regU = <<<EOS
 UPDATE reg 
-SET paid=paid + ?, couponDiscount = ?, complete_trans = ?, status = ?, planId = ? 
+SET paid=IFNULL(paid, 0) + ?, couponDiscount = ?, complete_trans = ?, status = ?, planId = ? 
 WHERE id=?;
 EOS;
 
@@ -533,9 +596,16 @@ EOS;
 
     // compute total owed and if needed update perid in reg
     foreach ($badges as $badge) {
+        // only count those in or out of the plan based on $planOnly
         if (array_key_exists('inPlan', $badge) && $badge['inPlan'] == ($planOnly ? true : false)) {
             $count++;
-            $totalOwed += $badge['price'] - ($badge['paid'] + $badge['couponDiscount']);
+            // for taxonly: count only the tax portion, else everything
+            if ($taxOnly) {
+                $totalOwed += $badge['totalTax'];
+            } else {
+                // tax was already paid in total tax part, and paid was set to the remainder of the tax after inclusive tax
+                $totalOwed += round($badge['price'] - ($badge['paid'] + $badge['couponDiscount']), 2);
+            }
         }
         if (array_key_exists('newperid', $badge) && $badge['newperid'] != null) {
             if (!array_key_exists('perid', $badge) || $badge['perid'] == null) {
@@ -543,8 +613,13 @@ EOS;
             }
         }
     }
+    $totalOwed = round($totalOwed, 2);
     if ($totalOwed > 0) {
-        $ratio = $balance / $totalOwed;
+        if ($taxOnly) {
+            $ratio = 1;
+        } else {
+            $ratio = $balance / $totalOwed;
+        }
     }
     else {
         $ratio = 1;
@@ -564,7 +639,15 @@ EOS;
         $badge = $badges[$idx];
         if (array_key_exists('inPlan', $badge) && $badge['inPlan'] == ($planOnly ? true : false)) {
             $applied++;
-            $due = $badge['price'] - ($badge['paid'] + $badge['couponDiscount']);
+            if ($taxOnly) {
+                $due = $badge['totalTax'];
+                // for tax only, paid decrement = only the inclusice tax portion (price - net price)
+                $paidDecr = round($badge['price'] - $badge['netPrice'], 2);
+            } else {
+                // tax was already paid in total tax part, and paid was set to the remainder of the tax after inclusive tax
+                $due = round($badge['price'] - ($badge['paid'] + $badge['couponDiscount']), 2);
+            }
+
             if ($applied == $count) // last row, give it all of the balance
                 $paid_amt = ($due < ($balance + 0.01)) ? $due : $balance; //deal with rounding error
             else
@@ -605,8 +688,10 @@ EOS;
                 }
             }
             $balance -= $paid_amt;
-            $left = $due - $paid_amt;
+
+            $left = round($due - $paid_amt, 2);
             $regStatus = ($left < 0.01) ? 'paid' : ($planOnly ? 'plan' : 'unpaid');
+
             if (array_key_exists('regid', $badge)) {
                 $regid = $badge['regid'];
             } else if (array_key_exists('regId', $badge)) {
@@ -615,14 +700,14 @@ EOS;
                 $regid = 'tbd';
             }
             $rows_upd += dbSafeCmd($regU, 'ddisii', array (
-                $paid_amt,
+                $taxOnly ? $paidDecr : $paid_amt,
                 $badge['couponDiscount'],
                 ($left < 0.01) ? $transId : null,
                 $regStatus,
                 $planId,
                 $regid
             ));
-            $badges[$idx]['paid'] += $paid_amt;
+            $badges[$idx]['paid'] += $taxOnly ? $paidDecr : $paid_amt;
             $badges[$idx]['status'] = $regStatus;
             $badges[$idx]['balance_due'] = $left < 0.01 ? 0 : $left;
             $badges[$idx]['modified'] = true;

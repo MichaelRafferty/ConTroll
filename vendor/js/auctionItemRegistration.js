@@ -220,18 +220,21 @@ class AuctionItemRegistration {
         if(this.#artItemTable) {
             this.#artItemTable.off('dataChanged');
             this.#artItemTable.off('cellEdited');
+            this.#artItemTable.off('rowAdded');
             this.#artItemTable.destroy();
             this.#artItemTable = null;
         }
         if(this.#printItemTable) {
             this.#printItemTable.off('dataChanged');
             this.#printItemTable.off('cellEdited');
+            this.#printItemTable.off('rowAdded');``
             this.#printItemTable.destroy();
             this.#printItemTable = null;
         }
         if(this.#nfsItemTable) {
             this.#nfsItemTable.off('dataChanged');
             this.#nfsItemTable.off('cellEdited');
+            this.#nfsItemTable.off('rowAdded');
             this.#nfsItemTable.destroy();
             this.#nfsItemTable = null;
         }
@@ -255,8 +258,6 @@ class AuctionItemRegistration {
             this.#artSaveBtn.disabled = false;
         }
         this.checkArtUndoRedo();
-        //console.log("dataChangedArt calling computeDups(art)");
-        this.computeDups('art');
     };
 
     // check all the rows in the table for title and material matching to color code the duplicates.
@@ -307,19 +308,7 @@ class AuctionItemRegistration {
             let cell = duprow.getCell('dupItem');
             cell.setValue(dup);
         }
-        //console.log("Setting timeout redraw(true)");
-        setTimeout(function() {
-            //console.log("redrawing " + type);
-            //console.log(table);
-            let cell = null;
-            if (typeof table.getActiveCell === 'function') {
-                cell = table.getActiveCell();
-            }
-            table.redraw(true);
-            if (cell)
-                cell.focus();
-        }, 200);
-
+        table.redraw(true);
         this.#skipComputeDups = false;
     }
 
@@ -453,10 +442,12 @@ class AuctionItemRegistration {
                 auctionItemRegistration.checkArtUndoRedo();
                 if (artPagination) {
                     row.pageTo().then(function () {
-                        setCellChanged(row);
+                        row.scrollTo("bottom", true);
+                        setCellChanged(row.getCell("item_key"));
                     });
                 } else {
-                    setCellChanged(row);
+                    row.scrollTo("bottom", true);
+                    setCellChanged(row.getCell("item_key"));
                 }
             });
             this.#skipComputeDups = false;
@@ -563,6 +554,7 @@ class AuctionItemRegistration {
 
         this.drawArtItemTable(data['items']);
         this.validateLoadLimit(true, 'art', data['items']['art']);
+        document.getElementById('print_bidsheet').hidden = data.items.art.length == 0 && this.#nfsItemTable.getRows().length == 0;
 
         // continue on to prints
         this.saveAll(2);
@@ -573,8 +565,13 @@ class AuctionItemRegistration {
         for(let index = 0; index < marks.length; index++) {
             let mark = marks[index];
             let row = table.getRow(mark.item_key);
-            if (row.classList.contains('unsavedWarnBGColor')) {
-                row.classList.remove('unsavedWarnBGColor');
+            if (row) {
+                let classList = row.classList;
+                if (classList) {
+                    if (row.classList.contains('unsavedWarnBGColor')) {
+                        row.classList.remove('unsavedWarnBGColor');
+                    }
+                }
             }
         }
     }
@@ -596,8 +593,6 @@ class AuctionItemRegistration {
             this.#printSaveBtn.disabled = false;
         }
         this.checkPrintUndoRedo();
-        //console.log("dataChangedPrint calling computeDups(print)");
-        this.computeDups('print');
     };
     
     checkPrintUndoRedo() {
@@ -655,10 +650,12 @@ class AuctionItemRegistration {
                 auctionItemRegistration.checkPrintUndoRedo();
                 if (printPagination) {
                     row.pageTo().then(function () {
-                        setCellChanged(row);
+                        row.scrollTo("bottom", true);
+                        setCellChanged(row.getCell("item_key"));
                     });
                 } else {
-                    setCellChanged(row);
+                    row.scrollTo("bottom", true);
+                    setCellChanged(row.getCell("item_key"));
                 }
             });
             this.#skipComputeDups = false;
@@ -735,6 +732,7 @@ class AuctionItemRegistration {
         //console.log(data);
         this.drawPrintItemTable(data['items']);
         this.validateLoadLimit(true, 'print', data['items']['print']);
+        document.getElementById('print_printshop').hidden = data.items.print.length == 0;
 
         this.saveAll(3);
     }
@@ -755,8 +753,6 @@ class AuctionItemRegistration {
             this.#nfsSaveBtn.disabled = false;
         }
         this.checkNFSUndoRedo();
-        //console.log("dataChangedNFS calling computeDups(nfs)");
-        this.computeDups('nfs');
     };
     
     checkNFSUndoRedo() {
@@ -812,10 +808,12 @@ class AuctionItemRegistration {
                 auctionItemRegistration.checkNFSUndoRedo();
                 if (nfsPagination) {
                     row.pageTo().then(function () {
-                        setCellChanged(row);
+                        row.scrollTo("bottom", true);
+                        setCellChanged(row.getCell("item_key"));
                     });
                 } else {
-                    setCellChanged(row);
+                    row.scrollTo("bottom", true);
+                    setCellChanged(row.getCell("item_key"));
                 }
             });
             this.#skipComputeDups = false;
@@ -892,6 +890,7 @@ class AuctionItemRegistration {
         //console.log(data);
         this.drawNFSItemTable(data['items']);
         this.validateLoadLimit(true,  'nfs', data['items']['nfs']);
+        document.getElementById('print_bidsheet').hidden = this.#artItemTable.getRows().length == 0 && data.items.nfs.length == 0;
 
         this.saveAll(999);
     }
@@ -901,7 +900,7 @@ class AuctionItemRegistration {
         let _this = this;
         artPagination = data.art.length > 25;
         let tableSpecs = {
-            maxHeight: "400px",
+            maxHeight: "420px",
             history: true,
             data: data.art,
             layout: 'fitColumns', // Note: fitDataTable caused it to not honor the window width and create scoll bar, unsure why
@@ -946,12 +945,26 @@ class AuctionItemRegistration {
                 return auctionItemRegistration.tabNewRow();
             };
         }
+        if(this.#artItemTable) {
+            this.#artItemTable.off('dataChanged');
+            this.#artItemTable.off('cellEdited');
+            this.#artItemTable.off('rowAdded');
+            this.#artItemTable.destroy();
+            this.#artItemTable = null;
+        }
+
         this.#artItemTable = new Tabulator('#artItemTable', tableSpecs);
         this.#artItemsDirty = false;
         this.#artItemTable.on("dataChanged", function (data) {
             _this.dataChangedArt(data);
         });
         this.#artItemTable.on("cellEdited", artSetCellChanged);
+        if (artPagination) {
+            let _artItemTable = this.#artItemTable;
+            this.#artItemTable.on("rowAdded", function (row) {
+                _artItemTable.setPageToRow(row);
+            });
+        }
 
         // now if imported items are passed, add them to the section
         if (art != null && art.length > 0) {
@@ -965,7 +978,7 @@ class AuctionItemRegistration {
             //console.log("drawItemTable calling checkDupsArt");
             this.#artItemTable.on("tableBuilt", checkDupsArt);
         }
-        document.getElementById('print_bidsheet').hidden = data.art.length == 0;
+        document.getElementById('print_bidsheet').hidden = data.art.length == 0 && data.nfs.length == 0;
     }
 
     // add art from the import list to the art items table
@@ -993,7 +1006,7 @@ class AuctionItemRegistration {
         let _this = this;
         printPagination = data.print.length > 25;
         let tableSpecs = {
-            maxHeight: "400px",
+            maxHeight: "420px",
             history: true,
             data: data.print,
             index: 'item_key',
@@ -1032,12 +1045,26 @@ class AuctionItemRegistration {
                 return auctionItemRegistration.tabNewRow();
             };
         }
+        if(this.#printItemTable) {
+            this.#printItemTable.off('dataChanged');
+            this.#printItemTable.off('cellEdited');
+            this.#printItemTable.off('rowAdded');
+            this.#printItemTable.destroy();
+            this.#printItemTable = null;
+        }
         this.#printItemTable = new Tabulator('#printItemTable', tableSpecs);
         this.#printItemsDirty = false;
         this.#printItemTable.on("dataChanged", function (data) {
             _this.dataChangedPrint(data);
         });
         this.#printItemTable.on("cellEdited", printSetCellChanged);
+        if (printPagination) {
+            let _printItemTable = this.#printItemTable;
+            this.#printItemTable.on("rowAdded", function (row) {
+                _printItemTable.setPageToRow(row);
+            });
+        }
+
         // now if imported items are passed, add them to the section
         if (print != null && print.length > 0) {
             this.#printSaveBtn.innerHTML = 'Save Changes*';
@@ -1078,7 +1105,7 @@ class AuctionItemRegistration {
         let _this = this;
         nfsPagination = data.nfs.length > 25;
         let tableSpecs = {
-            maxHeight: "400px",
+            maxHeight: "420px",
             history: true,
             data: data.nfs,
             index: 'item_key',
@@ -1114,12 +1141,27 @@ class AuctionItemRegistration {
                 return auctionItemRegistration.tabNewRow();
             };
         }
+
+        if(this.#nfsItemTable) {
+            this.#nfsItemTable.off('dataChanged');
+            this.#nfsItemTable.off('cellEdited');
+            this.#nfsItemTable.off('rowAdded');
+            this.#nfsItemTable.destroy();
+            this.#nfsItemTable = null;
+        }
+
         this.#nfsItemTable = new Tabulator('#nfsItemTable', tableSpecs);
         this.#nfsItemsDirty = false;
         this.#nfsItemTable.on("dataChanged", function (data) {
             _this.dataChangedNFS(data);
         });
         this.#nfsItemTable.on("cellEdited", nfsSetCellChanged);
+        if (nfsPagination) {
+            let _nfsItemTable = this.#nfsItemTable;
+            this.#nfsItemTable.on("rowAdded", function (row) {
+                _nfsItemTable.setPageToRow(row);
+            });
+        }
 
         // now if imported items are passed, add them to the section
         if (nfs != null && nfs.length > 0) {
@@ -1199,7 +1241,7 @@ class AuctionItemRegistration {
             this.#importTable.replaceData(data.items);
         } else {
             this.#importTable = new Tabulator('#importTable', {
-                maxHeight: "800px",
+                maxHeight: "840px",
                 data: data.items,
                 index: 'itemNum',
                 layout: 'fitColumns', // Note: fitDataTable caused it to not honor the window width and create scoll bar, unsure why
@@ -1319,15 +1361,24 @@ function deleteicon(cell, formatParams, onRendered) {
 
 // process the row deletion (clicking on the trashcan).
 function deleterow(e, row) {
-    let count = row.getCell("uses").getValue();
     let status = row.getCell("status").getValue();
-    if (count == null && status == 'Entered') {
+    if (status != 'Entered')
+        return;
+
+    let count = row.getCell("uses").getValue();
+    if (count == null) {
         row.delete();
         return;
     }
-    if (count == 0 && status == 'Entered') {
-        row.getCell("to_delete").setValue(1);
-        row.getCell("uses").setValue('<span style="color:red;"><b>Del</b></span>');
+    let nonnum = isNaN(Number(count));
+    if (nonnum || count == 0) {
+        if (row.getCell("to_delete").getValue() != 1) {
+            row.getCell("to_delete").setValue(1);
+            row.getCell("uses").setValue('<span style="color:red;"><b>Del</b></span>');
+        } else {
+            row.getCell("to_delete").setValue(0);
+            row.getCell("uses").setValue(0);
+        }
     }
 }
 
@@ -1407,30 +1458,15 @@ function checkDupsNFS() {
 
 // processing the on art item for data cell changed, add doing dups only on title or material changed
 function artSetCellChanged(cell) {
-    let field = cell.getField();
-    if (field == 'title' || field == 'material') {
-        //console.log("title/material changed in art");
-        auctionItemRegistration.computeDups('art');
-    }
     return setCellChanged(cell);
 }
 
 // processing the on print item for data cell changed, add doing dups only on title or material changed
 function printSetCellChanged(cell) {
-    let field = cell.getField();
-    if (field == 'title' || field == 'material') {
-        //console.log("title/material changed in print");
-        auctionItemRegistration.computeDups('print');
-    }
     return setCellChanged(cell);
 }
 
 // processing the on nfs item for data cell changed, add doing dups only on title or material changed
 function nfsSetCellChanged(cell) {
-    let field = cell.getField();
-    if (field == 'title' || field == 'material') {
-        //console.log("title/material changed in nfs");
-        auctionItemRegistration.computeDups('nfs');
-    }
     return setCellChanged(cell);
 }

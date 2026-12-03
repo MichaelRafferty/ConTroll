@@ -39,7 +39,15 @@ $conid = $con['id'];
 $old = $_POST['old'];
 $new = $_POST['new'];
 $badgeId = $_POST['id'];
+$note = $_POST['note'];
+if ($note == null)
+    $note = '';
+else
+    $note = trim($note);
+$source = $_POST['source'];
 
+$num_upd = 0;
+$recast = false;
 $changedMemId = $old['memId'] != $new['memId'];
 $changedPrice = ((float) $old['price']) != ((float) $new['price']);
 $changedDiscount =  ((float) $old['couponDiscount']) != ((float) $new['couponDiscount']);
@@ -47,80 +55,113 @@ $changedCoupon = ((int) $old['coupon']) != ((int) $new['coupon']);
 if ($finance) {
     $changedStatus = $old['status'] != $new['status'];
     $changedPaid = ((float)$old['paid']) != ((float)$new['paid']);
+    $changedNetPrice = ((float)$old['netPrice']) != ((float)$new['netPrice']);
+    $changedTotalTax = ((float)$old['totalTax']) != ((float)$new['totalTax']);
 } else {
     $new['paid'] = $old['paid'];
+    $new['netPrice'] = $old['netPrice'];
+    $new['totalTax'] = $old['totalTax'];
     $new['status'] = $old['status'];
     $changedPaid = false;
+    $changedNetPrice = false;
+    $changedTotalTax = false;
     $changedStatus = false;
 }
 
-$changes = $changedMemId || $changedPrice || $changedPaid || $changedDiscount || $changedCoupon || $changedStatus;
-if (!$changes) {
-    $response['message'] = 'Nothing to change';
+$changes = $changedMemId || $changedPrice || $changedPaid || $changedDiscount || $changedCoupon ||
+    $changedStatus || $changedNetPrice || $changedTotalTax;
+if ((!$changes) && $note == '') {
+    $response['warn'] = 'Nothing to change';
     ajaxSuccess($response);
     exit();
 
 }
 
-$recast = false;
-$upQ = "UPDATE reg SET ";
-$typeStr = '';
-$valuearr = [];
-if ($changedMemId) {
-    $upQ .= 'memId = ?, ';
-    $typeStr .= 'i';
-    $valuearr[] = (int) $new['memId'];
-    $recast = true;
+if ($changes) {
+    $upQ = "UPDATE reg SET ";
+    $typeStr = '';
+    $valuearr = [];
+    if ($changedMemId) {
+        $upQ .= 'memId = ?, mldId = ?, ';
+        $typeStr .= 'ii';
+        $valuearr[] = (int)$new['memId'];
+        $valuearr[] = (int)$new['mdId'];
+        $recast = true;
+    }
+
+    if ($changedPrice) {
+        $upQ .= 'price = ?, ';
+        $typeStr .= 'd';
+        $valuearr[] = (float)$new['price'];
+        $recast = true;
+    }
+
+    if ($changedPaid) {
+        $upQ .= 'paid = ?, ';
+        $typeStr .= 'd';
+        $valuearr[] = (float)$new['paid'];
+        $recast = true;
+    }
+
+    if ($changedNetPrice) {
+        $upQ .= 'netPrice = ?, ';
+        $typeStr .= 'd';
+        $valuearr[] = (float)$new['netPrice'];
+        $recast = true;
+    }
+
+    if ($changedTotalTax) {
+        $upQ .= 'totalTax = ?, ';
+        $typeStr .= 'd';
+        $valuearr[] = (float)$new['totalTax'];
+        $recast = true;
+    }
+
+    if ($changedDiscount) {
+        $upQ .= 'couponDiscount = ?, ';
+        $typeStr .= 'd';
+        $valuearr[] = (float)$new['couponDiscount'];
+        $recast = true;
+    }
+
+    if ($changedCoupon) {
+        $upQ .= 'coupon = ?, ';
+        $typeStr .= 'i';
+        $valuearr[] = (int)$new['coupon'];
+    }
+
+    $newSt = $new['status'];
+    if ($newSt == 'paid' || $newSt == 'plan' || $newSt == 'unpaid') {
+        if ($new['price'] <= ($new['paid'] + $new['couponDiscount']))
+            $newStatus = 'paid';
+        else if ($newSt != 'plan')
+            $newStatus = 'unpaid';
+        else
+            $newStatus = 'plan';
+    } else if ($changedStatus) {
+        $newStatus = $new['status'];
+    } else {
+        $newStatus = $old['status'];
+    }
+
+    $upQ .= "status = ?, updatedBy = ? WHERE id = ?;";
+    $typeStr .= 'sii';
+    $valuearr[] = $newStatus;
+    $valuearr[] = $user_perid;
+    $valuearr[] = $old['badgeId'];
+
+    $num_upd = dbSafeCmd($upQ, $typeStr, $valuearr);
 }
 
-if ($changedPrice) {
-    $upQ .= 'price = ?, ';
-    $typeStr .= 'd';
-    $valuearr[] = (float) $new['price'];
-    $recast = true;
+// add the reg note
+if ($note != '') {
+    $insNoteSQL = <<<EOS
+INSERT INTO regActions(logdate, source, userid, regid, action,notes)
+values(now(),?,?,?,'notes', ?);
+EOS;
+    $note .= " by $user_perid";
+    $noteid = dbSafeInsert($insNoteSQL, 'siis', array($source, $user_perid, $old['badgeId'], $note));
 }
-
-if ($changedPaid) {
-    $upQ .= 'paid = ?, ';
-    $typeStr .= 'd';
-    $valuearr[] = (float) $new['paid'];
-    $recast = true;
-}
-
-if ($changedDiscount) {
-    $upQ .= 'couponDiscount = ?, ';
-    $typeStr .= 'd';
-    $valuearr[] = (float) $new['couponDiscount'];
-    $recast = true;
-}
-
-if ($changedCoupon) {
-    $upQ .= 'coupon = ?, ';
-    $typeStr .= 'i';
-    $valuearr[] = (int) $new['coupon'];
-}
-
-$newSt = $new['status'];
-if ($newSt == 'paid' || $newSt == 'plan' || $newSt == 'unpaid') {
-    if ($new['price'] <= ($new['paid'] + $new['couponDiscount']))
-        $newStatus = 'paid';
-    else if ($newSt != 'plan')
-        $newStatus = 'unpaid';
-    else
-        $newStatus = 'plan';
-} else if ($changedStatus) {
-    $newStatus = $new['status'];
-} else {
-    $newStatus = $old['status'];
-}
-
-$upQ .= "status = ?, updatedBy = ? WHERE id = ?;";
-$typeStr .= 'sii';
-$valuearr[] = $newStatus;
-$valuearr[] = $user_perid;
-$valuearr[] = $old['badgeId'];
-
-$num_upd = dbSafeCmd($upQ, $typeStr, $valuearr);
 
 if ($recast && $old['status'] == 'plan') {
     $getPlanQ = <<<EOS

@@ -44,6 +44,10 @@ $config_vars['idType'] = $personType;
 if (array_key_exists('passkey', $_REQUEST) && $_REQUEST['passkey'] == 'create') {
     $config_vars['passkey'] = $_REQUEST['passkey'];
 }
+if (array_key_exists('identity', $_REQUEST)) {
+    $config_vars['scroll'] = 'identitiesDiv';
+    $config_vars['identityEmail'] = $_REQUEST['address'];
+}
 
 $cdn = getTabulatorIncludes();
 
@@ -68,14 +72,14 @@ if ($info['managedByName'] == null) {
         $managedSQL = <<<EOS
 WITH ppl AS (
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact,
         p.banned, p.creation_date, p.update_date, p.change_notes, p.active, p.managedBy, NULL AS managedByNew, p.managedReason,
         p.fullName, 'p' AS personType
     FROM perinfo p
     WHERE managedBy = ? AND p.id != p.managedBy
     UNION
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact,
         'N' AS banned, NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.managedBy, p.managedByNew, p.managedReason,
         p.fullName, 'n' AS personType
     FROM newperson p
@@ -90,7 +94,7 @@ EOS;
     else {
         $managedSQL = <<<EOS
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-       p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.fullName,
+       p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.fullName, p.emergencyContact,
        'N' AS banned, NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.managedBy, NULL AS managedByNew,
        managedReason, 'n' AS personType
 FROM newperson p
@@ -334,10 +338,6 @@ if ($personType == 'n') {
             <div class="col-sm-auto">
                 Note: Passkeys will use your profile email address and an alternate address is not valid use with passkey authentication.
             </div>
-        </div>
-        <div class='row mt-1 mt-3'>
-            <div class='col-sm-1'></div>
-            <div class="col-sm-auto">Currently supported providers for alternate identities are: "Email Authentication Token" and "login with Google".</div>
         </div>
         <div class='row mt-1 mt-3'>
             <div class='col-sm-1'></div>

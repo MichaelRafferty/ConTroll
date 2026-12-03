@@ -31,7 +31,7 @@ SELECT DISTINCT p.id AS perid, TRIM(p.first_name) AS first_name, TRIM(p.middle_n
     TRIM(p.address) AS address_1, TRIM(p.addr_2) AS address_2, 
     TRIM(p.city) AS city, TRIM(p.state) AS state, TRIM(p.zip) AS postal_code, 
     p.country, TRIM(p.email_addr) AS email_addr,
-    TRIM(p.phone) as phone, p.active, p.banned, p.deceased, p.formerGoH,
+    TRIM(p.phone) as phone, TRIM(IFNULL(p.emergencyContact, '')) AS emergencyContact, p.active, p.banned, p.deceased, p.formerGoH,
     IFNULL(p.currentAgeConId, -1) AS currentAgeConId, IFNULL(p.currentAgeType, '') AS currentAgeType,
     p.fullName, p.open_notes, p.managedBy, cnt.cntManages, mgr.fullName AS mgrFullName
 EOS;
@@ -66,7 +66,7 @@ GROUP BY h.regid
 )
 SELECT DISTINCT r1.perid, r1.id as regid, m.conid, r1.price, r1.paid, r1.paid AS priorPaid, r1.couponDiscount, r1.coupon,
     r1.create_date, r1.change_date, IFNULL(r1.create_trans, -1) as tid,IFNULL(r1.complete_trans, -1) as tid2,
-    IFNULL(t2.complete_date, '') AS complete_date, r1.memId, r1.planId, r1.status, 
+    IFNULL(t2.complete_date, '') AS complete_date, r1.memId, r1.mldId, r1.planId, r1.status, 
     IFNULL(pc.printcount, 0) AS printcount, IFNULL(ac.attachcount, 0) AS attachcount,
     n.reg_notes, n.reg_notes_count, m.memCategory, m.memType, m.memAge, m.shortname, rs.tid as rstid, m.badgeLabel,
     CASE WHEN m.conid = ? THEN m.label ELSE concat(m.conid, ' ', m.label) END AS label, m.glNum, m.taxable, m.ageShortName
@@ -148,7 +148,7 @@ $withClauseUnpaid
     SELECT r.id AS regid, create_trans as tid
     FROM perids p1
     JOIN reg r ON r.perid = p1.perid
-    JOIN memLabel m ON (r.memId = m.id)
+    JOIN memLabel m ON (r.memId = m.id AND m.mdId = r.mldId)
     WHERE (r.conid = ? OR (r.conid = ? AND m.memCategory in ('yearahead', 'rollover'))) AND r.status IN ('unpaid', 'paid', 'plan')
 )
 $fieldListM
@@ -156,7 +156,7 @@ FROM perids p1
 JOIN perinfo p ON (p.id = p1.perid)
 JOIN reg r1 ON (r1.perid = p.id)
 JOIN regids rs ON (r1.id = rs.regid)
-JOIN memLabel m ON (r1.memId = m.id)
+JOIN memLabel m ON (r1.memId = m.id AND m.mdId = r1.mldId)
 LEFT OUTER JOIN printcount pc ON (r1.id = pc.regid)
 LEFT OUTER JOIN attachcount ac ON (r1.id = ac.regid)
 LEFT OUTER JOIN notes n ON (r1.id = n.regid)
@@ -263,13 +263,13 @@ WITH regids AS (
     /* first reg ids for this create transaction as specified as a number */
     SELECT r.id AS regid, create_trans as tid
     FROM reg r
-    JOIN memLabel m ON (r.memId = m.id)
+    JOIN memLabel m ON (r.memId = m.id AND r.mldId = m.mdId)
     WHERE create_trans = ? AND (r.conid = ? OR (r.conid = ? AND m.memCategory in ('yearahead', 'rollover'))) AND r.status IN ('unpaid', 'paid', 'plan')
     /* then add in reg ids for this attach transaction */
     UNION SELECT regid, tid
     FROM regActions h
     JOIN reg r ON (r.id = h.regid)
-    JOIN memLabel m ON (r.memId = m.id)
+    JOIN memLabel m ON (r.memId = m.id AND m.mdId = r.mldId)
     WHERE tid = ? AND h.action = 'attach' AND (r.conid = ? OR (r.conid = ? AND m.memCategory in ('yearahead', 'rollover'))) 
         AND r.status IN ('unpaid', 'paid', 'plan')
 )
@@ -295,7 +295,7 @@ FROM regids rs
 JOIN reg r ON (rs.regid = r.id)
 JOIN perinfo p ON (p.id = r.perid)
 JOIN reg r1 ON (r1.perid = r.perid)
-JOIN memLabel m ON (r1.memId = m.id)
+JOIN memLabel m ON (r1.memId = m.id AND m.mdId = r1.mldId)
 LEFT OUTER JOIN printcount pc ON (r1.id = pc.regid)
 LEFT OUTER JOIN attachcount ac ON (r1.id = ac.regid)
 LEFT OUTER JOIN notes n ON (r1.id = n.regid)
@@ -358,7 +358,7 @@ $managerWith, regids AS (
 FROM regids rs
 JOIN reg r1 ON (rs.regid = r1.id)
 JOIN perinfo p ON (p.id = r1.perid)
-JOIN memLabel m ON (r1.memId = m.id)
+JOIN memLabel m ON (r1.memId = m.id AND m.mdId = r1.mldId)
 LEFT OUTER JOIN printcount pc ON (r1.id = pc.regid)
 LEFT OUTER JOIN attachcount ac ON (r1.id = ac.regid)
 LEFT OUTER JOIN notes n ON (r1.id = n.regid)
@@ -455,7 +455,7 @@ $nameMatchWith, regids AS (
 FROM regids rs
 JOIN reg r1 ON (rs.regid = r1.id)
 JOIN perinfo p ON (p.id = r1.perid)
-JOIN memLabel m ON (r1.memId = m.id)
+JOIN memLabel m ON (r1.memId = m.id AND m.mdId = r1.mldId)
 LEFT OUTER JOIN printcount pc ON (r1.id = pc.regid)
 LEFT OUTER JOIN attachcount ac ON (r1.id = ac.regid)
 LEFT OUTER JOIN notes n ON (r1.id = n.regid)
@@ -513,8 +513,10 @@ EOS;
         $index++;
     }
     if ($num_rows >= $limit) {
+        $responseField = 'warn';
         $response['warn'] = "$num_rows members found, limited to $limit, use different search criteria to refine your search.";
     } else {
+        $responseField = 'message';
         $response['message'] = "$num_rows members found";
     }
     $rp->free();
@@ -524,12 +526,14 @@ EOS;
     $lastPID = -1;
     $pindex = null;
     $memberships = [];
+    $withMembership = 0;
 
     while ($l = $rm->fetch_assoc()) {
         if ($l['perid'] != $lastPID) {
             if ($lastPID >= 0) {
                 //membership[$lastPID] = $memberships;
                 $perinfo[$pindex]['memberships'] = $memberships;
+                $withMembership++;
             }
             $memberships = [];
             $lastPID = $l['perid'];
@@ -541,8 +545,10 @@ EOS;
     if ($lastPID >= 0) {
         //$membership[$lastPID] = $memberships;
         $perinfo[$pindex]['memberships'] = $memberships;
+        $withMembership++;
     }
     $rm->free();
+    $response[$responseField] .= ", $withMembership have memberships";
 
 // now get the policies the same way
     $lastPID = -1;

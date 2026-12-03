@@ -39,6 +39,9 @@ $BusinessMeetingURL = getConfValue('portal', 'businessmeetingURL');
 $SiteSelectionURL = getConfValue('portal', 'siteselectionURL');
 $virtualURL = getConfValue('portal', 'virtualURL');
 $worldCon = getConfValue('portal', 'worldcon', '0');
+$wsfsCat = getConfValue('portal', 'wsfsCategory', 'wsfs');
+$needWSFSCategoryList = ',' . getConfValue('portal', 'needWSFSCategoryList', 'supplement') . ',';
+$wsfsNomCat = getConfValue('portal', 'wsfsnomCategory', 'wsfsnom');
 // ages not allowed to enter a contract (make a payment)
 $agePurchaseRestriction = getConfValue('portal', 'agePurchaseRestriction', '');
 if ($agePurchaseRestriction != '') {
@@ -83,6 +86,9 @@ $config_vars['id'] = $loginId;
 $config_vars['idType'] = $loginType;
 $config_vars['conid'] = $conid;
 $config_vars['worldcon'] = $worldCon;
+$config_vars['wsfsCat'] = $wsfsCat;
+$config_vars['wsfsnomCategory'] = $wsfsNomCat;
+$config_vars['needWSFSCategoryList'] = $needWSFSCategoryList;
 $config_vars['nomnomExists'] = $NomNomURL != '';
 $config_vars['businessExists'] = $BusinessMeetingURL != '';
 $config_vars['virtualExists'] = $virtualURL != '';
@@ -100,11 +106,27 @@ if (array_key_exists('onedaycoupons', $con)) {
 } else {
     $onedaycoupons = 0;
 }
+// compute if there are inclusive taxs on membership items.  Portal only cares about membership items, the rest apply to other areas
+$taxes = getTaxRates();
+$mbrTaxes = [];
+$inclusiveTax = 0;
+foreach ($taxes as $tax) {
+    if ($tax['taxType'] != 'I')
+        continue;   // skip over exclusive taxes, looking only at inclusive ones, and getTaxRates skips inactive ones
+
+    if ($tax['taxItems']['taxableMem']['taxable'] == 'Y' || $tax['taxItems']['nontaxMem']['taxable'] == 'Y') {
+        $inclusiveTax = 1;  // we found an inclusive on, stop here.
+        break;
+    }
+}
+
 $config_vars['onedaycoupons'] = $onedaycoupons;
-$config_vars['taxRates'] = getTaxRates();
+$config_vars['taxRates'] = $taxes;
+$config_vars['inclusiveTax'] = $inclusiveTax;
 $config_vars['locale'] = $locale;
 $config_vars['currency'] = $currency;
 $config_vars['ccCurrency'] = cc_getCurrency();
+$config_vars['ccType'] = getConfValue('cc', 'type', '');
 $config_vars['currencyMultiplier'] = get_currencyMultiplier($currency);
 $config_vars['payRedirectURL'] = getConfValue('cc', 'redirectURL', 'https://stripeIssue.php');
 $config_vars['allowedCCBrands'] = explode(',', getConfValue('cc', 'allowedCCBrands', ''));
@@ -143,6 +165,7 @@ if ($info === false) {
     portalPageFoot();
     exit();
 }
+$info['this-user'] = true;
 $manager = $info['managedByName'] == null;
 $managerId = null;
 $managerType = null;
@@ -169,7 +192,6 @@ $dolfmt = new NumberFormatter($locale, NumberFormatter::CURRENCY);
 $hasWSFS = false;
 $hasNom =  false;
 $siteSelection = false;
-$hasMeeting = false;
 $hasVirtual = false;
 $tokenType = getSessionVar('tokenType');
 $hasPasskey = $tokenType == 'passkey';
@@ -183,6 +205,7 @@ $allowPasskey = getConfValue('portal', 'passkeyRpLevel', 'd') != 'd' &&
 // define these before check, as they are set in the sql that may or may not be run
 $holderMembership = [];
 $allMemberships = [];
+$membershipIssues = 0;
 
 if (!$refresh) {
     $numPrimary = 0;
@@ -195,7 +218,7 @@ if (!$refresh) {
 
 // get the account holder's registrations
     $holderRegSQL = <<<EOS
-SELECT r.status, r.memId, m.*, mc.variablePrice,
+SELECT r.status, r.memId, r.mldId, m.*, mc.variablePrice,
        a.shortname AS ageShort, a.label AS ageLabel, a.ageType, a.shortname AS ageshortname,
        r.price AS actPrice, IFNULL(r.paid, 0.00) AS actPaid, r.couponDiscount AS actCouponDiscount,
        r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
@@ -260,8 +283,8 @@ SELECT r.status, r.memId, m.*, mc.variablePrice,
         ELSE NULL
     END AS fname,
     CASE
-        WHEN rp.id IS NOT NULL THEN TRIM(REGEXP_REPLACE(CONCAT_WS(' ', rp.first_name, rp.middle_name, rp.last_name, rp.suffix), ' +', ' '))
-        WHEN rn.id IS NOT NULL THEN TRIM(REGEXP_REPLACE(CONCAT_WS(' ', rn.first_name, rn.middle_name, rn.last_name, rn.suffix), ' +', ' '))
+        WHEN rp.id IS NOT NULL THEN rp.fullName
+        WHEN rn.id IS NOT NULL THEN rn.fullName
         ELSE NULL
     END AS fullName,
     CASE
@@ -270,7 +293,7 @@ SELECT r.status, r.memId, m.*, mc.variablePrice,
         ELSE NULL
     END AS memberId
 FROM reg r
-JOIN memLabel m ON m.id = r.memId
+JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
 JOIN memCategories mc ON m.memCategory = mc.memCategory
 JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
 LEFT OUTER JOIN transaction t ON r.create_trans = t.id
@@ -333,21 +356,16 @@ EOS;
                 $holderManaged = true;
 
             // check if they have a WSFS rights membership (hasWSFS and hasNom)
-            if (($m['memCategory'] == 'wsfs' || $m['memCategory'] == 'wsfsnom' || $m['memCategory'] == 'dealer'
+            if (($m['memCategory'] == $wsfsCat || $m['memCategory'] == $wsfsNomCat || $m['memCategory'] == 'dealer'
                 || in_array($m['memId'], $addlWSFS)) && $m['status'] == 'paid') {
                 $hasNom = true;
-                if ($m['memCategory'] != 'wsfsnom')
+                if ($m['memCategory'] != $wsfsNomCat)
                     $hasWSFS = true;
                 }
 
             // site selection
             if ($m['memCategory'] == 'sitesel' && $m['status'] == 'paid')
                 $siteSelection = true;
-
-            // hasMeeting
-            if ( ($m['memType'] == 'full' && $m['memCategory'] != 'artist' && $m['shortname'] != 'Access Caregiver')
-                    || $m['memType'] == 'virtual' || strtolower($m['memType']) == 'oneday')
-                $hasMeeting = true;
 
             // check age to prevent virtual, allowChild is true if child is allowed
             if (($m['ageType'] == 'child' && !$allowChild) || $m['ageType'] == 'kit')
@@ -398,6 +416,7 @@ EOS;
                     $item['complete_trans'] = $m['complete_trans'];
                     $item['regid'] = $m['regid'];
                     $item['memId'] = $m['memId'];
+                    $item['mldId'] = $m['mldId'];
                     $item['conid'] = $m['conid'];
                     $item['regPerid'] = $m['regPerid'];
                     $item['regNewperid'] = $m['regNewperid'];
@@ -412,6 +431,7 @@ EOS;
                     $item['badgename'] = $m['badgename'];
                     $item['fullName'] = $m['fullName'];
                     $item['memberId'] = $m['memberId'];
+                    $item['issue'] = 'N';
                     $allMemberships[] = $item;
                 }
                 if (isPrimary($m, $conid)) {
@@ -426,9 +446,6 @@ EOS;
     $config_vars['numPrimary'] = $numPrimary;
     $config_vars['numPaidPrimary'] = $numPaidPrimary;
 
-    if (!$hasWSFS)
-        $hasMeeting = false;
-
     $hasVirtual = ($numPaidPrimary > 0 && ($worldCon || $numChild == 0) && $denyVirtual == false) || $hasAddlVirtual;
 
 // get people managed by this account holder and their registrations
@@ -436,11 +453,10 @@ EOS;
         $managedSQL = <<<EOS
 WITH ppl AS (
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
-        p.banned, p.creation_date, p.update_date, p.change_notes, p.active, p.currentAgeConId, p.currentAgeType,
-        p.managedBy, NULL AS managedByNew,
-        TRIM(REGEXP_REPLACE(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name, p.suffix), ' +', ' ')) AS fullName,
-        r.conid, r.status, r.memId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, 
+        p.creation_date, p.update_date, p.change_notes, p.active, p.currentAgeConId, p.currentAgeType,
+        p.managedBy, NULL AS managedByNew, p.fullName, p.banned, p.deceased,
+        r.conid, r.status, r.memId, r.mldId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
         r.price AS actPrice, IFNULL(r.paid, 0.00) AS actPaid, r.couponDiscount AS actCouponDiscount,
         r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
         r.create_trans, r.complete_trans,
@@ -458,7 +474,7 @@ WITH ppl AS (
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM perinfo p
     LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
-    LEFT OUTER JOIN memLabel m ON m.id = r.memId
+    LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON m.memCategory = mc.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
     LEFT OUTER JOIN transaction t ON r.create_trans = t.id
@@ -470,11 +486,10 @@ WITH ppl AS (
     WHERE p.managedBy = ? AND p.id != p.managedBy AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
     UNION
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
-        'N' AS banned, NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.currentAgeConId, p.currentAgeType,
-        p.managedBy, p.managedByNew,
-        TRIM(REGEXP_REPLACE(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name, p.suffix), ' +', ' ')) AS fullName,
-        r.conid, r.status, r.memId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, 
+        NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.currentAgeConId, p.currentAgeType,
+        p.managedBy, p.managedByNew, p.fullName, 'N' AS banned, 'N' AS deceased,
+        r.conid, r.status, r.memId, r.mldId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
         r.price AS actPrice, IFNULL(r.paid, 0.00) AS actPaid, r.couponDiscount AS actCouponDiscount,
         r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
         r.create_trans, r.complete_trans,
@@ -492,7 +507,7 @@ WITH ppl AS (
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM newperson p
     LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
-    LEFT OUTER JOIN memLabel m ON m.id = r.memId
+    LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
     LEFT OUTER JOIN transaction t ON r.create_trans = t.id
@@ -524,11 +539,10 @@ EOS;
         $managedSQL = <<<EOS
 WITH ppl AS (
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
-        p.banned, p.creation_date, p.update_date, p.change_notes, p.active, p.currentAgeConId, p.currentAgeType,
-        p.managedBy, NULL AS managedByNew,
-        TRIM(REGEXP_REPLACE(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name, p.suffix), ' +', ' ')) AS fullName,
-        r.conid, r.status, r.memId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, 
+        p.creation_date, p.update_date, p.change_notes, p.active, p.currentAgeConId, p.currentAgeType,
+        p.managedBy, NULL AS managedByNew, p.fullName, p.banned, p.deceased,
+        r.conid, r.status, r.memId, r.mldId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
         m.memCategory, m.memType, m.memAge, m.shortname, m.label, mc.variablePrice,
         r.price AS actPrice, IFNULL(r.paid, 0.00) AS actPaid, r.couponDiscount AS actCouponDiscount,
         r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
@@ -547,7 +561,7 @@ WITH ppl AS (
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM perinfo p
     LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
-    LEFT OUTER JOIN memLabel m ON m.id = r.memId
+    LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
     LEFT OUTER JOIN transaction t ON r.create_trans = t.id
@@ -559,11 +573,10 @@ WITH ppl AS (
     WHERE p.managedByNew = ? AND p.id != p.managedByNew AND (NOT (p.first_name = 'Merged' AND p.last_name = 'into'))
     UNION
     SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2,
-        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country,
-        'N' AS banned, NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.currentAgeConId, p.currentAgeType,
-        p.managedBy, p.managedByNew,
-        TRIM(REGEXP_REPLACE(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name, p.suffix), ' +', ' ')) AS fullName,
-        r.conid, r.status, r.memId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
+        p.legalName, p.pronouns, p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, 
+        NULL AS creation_date, NULL AS update_date, '' AS change_notes, 'Y' AS active, p.currentAgeConId, p.currentAgeType,
+        p.managedBy, p.managedByNew, p.fullName, 'N' AS banned, 'N' AS deceased,
+        r.conid, r.status, r.memId, r.mldId, r.create_date, r.id AS regid, r.perid AS regPerid, r.newperid AS regNewperid, r.planId,
         m.memCategory, m.memType, m.memAge, m.shortname, m.label, mc.variablePrice,
         r.price AS actPrice, IFNULL(r.paid, 0.00) AS actPaid, r.couponDiscount AS actCouponDiscount,
         r.price, IFNULL(r.paid, 0.00) AS paid, r.couponDiscount,
@@ -582,7 +595,7 @@ WITH ppl AS (
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM newperson p
     LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
-    LEFT OUTER JOIN memLabel m ON m.id = r.memId
+    LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
     LEFT OUTER JOIN transaction t ON r.create_trans = t.id
@@ -651,6 +664,10 @@ EOS;
 
             // all memberships, not just other
             if ($p['regid'] != null) {
+                $issue = ($p['banned'] == 'Y' || $p['deceased'] == 'Y') ? 'Y' : 'N';
+                if ($issue == 'Y')
+                    $membershipIssues++;
+
                 $item = array ('label' => ($p['conid'] != $conid ? $p['conid'] . ' ' : '') . $label, 'status' => $p['status'],
                         'memAge' => $p['memAge'], 'memType' => $p['memType'], 'memCategory' => $p['memCategory'], 'variablePrice' => $p['variablePrice'],
                         'shortname' => ($p['conid'] != $conid ? $p['conid'] . ' ' : '') . $shortname,
@@ -662,7 +679,7 @@ EOS;
                         'price' => $p['price'], 'paid' => $p['paid'], 'couponDiscount' => $p['couponDiscount'],
                         'email_addr' => $p['email_addr'], 'phone' => $p['phone'],
                         'transPerid' => $p['transPerid'], 'transNewPerid' => $p['transNewPerid'], 'taxable' => $p['taxable'],
-                        'fname' => $p['first_name'], 'ageshortname' => $p['ageShortName'], 'planId' => $p['planId'],
+                        'fname' => $p['first_name'], 'ageshortname' => $p['ageShortName'], 'planId' => $p['planId'], 'issue' => $issue,
                 );
 
                 if (array_key_exists('expired', $p))
@@ -673,6 +690,7 @@ EOS;
                 $item['complete_trans'] = $p['complete_trans'];
                 $item['regid'] = $p['regid'];
                 $item['memId'] = $p['memId'];
+                $item['mldId'] = $p['mldId'];
                 $item['conid'] = $p['conid'];
                 $item['regPerid'] = $p['regPerid'];
                 $item['regNewperid'] = $p['regNewperid'];
@@ -751,9 +769,16 @@ $totalPaid = 0;
 $unpaidByOthers = 0;
 $unpaidByMe = 0;
 $numExpired = 0;
+$numUnpaidIssues = 0;
 $disablePay = '';
 
 foreach ($allMemberships as $key => $membership) {
+    if ($membership['issue'] == 'Y') {
+        if ($membership['status'] == 'unpaid')
+            $numUnpaidIssues++;
+        continue;
+    }
+
     $status = $membership['status'];
     if ($membership['completePerid'] != null) {
         $compareId = $membership['completePerid'];
@@ -799,7 +824,7 @@ foreach ($allMemberships as $key => $membership) {
         }
     }
 }
-if ($numExpired > 0) {
+if ($numExpired > 0 || $numUnpaidIssues > 0) {
     $disablePay = ' disabled';
 }
 
@@ -876,7 +901,7 @@ if ($allowedPayment) {
     draw_paymentDueModal();
     draw_makePaymentModal();
 }
-draw_recieptModal();
+draw_recieptModal('portal');
 draw_couponModal();
 drawChangeEmailModal();
 if (count($paymentPlans) > 0) {
@@ -919,7 +944,7 @@ if ($ageType == '') {
     if ($holderMemberAge != '')
         $holderAgeLabel = ' <i>' . $ageListIdx[$holderMemberAge]['shortname'] . ' [' . $ageListIdx[$holderMemberAge]['label'] . ']' . '</i>';
     else
-        $holderAgeLabel = ' Age Not Yet Entered';
+        $holderAgeLabel = ' <i>Age Not Yet Entered</i>';
 } else {
     $holderAgeLabel = ' ' . $ageListIdx[$ageType]['shortname'] . ' [' . $ageListIdx[$ageType]['label'] . ']';
 }
@@ -948,7 +973,7 @@ echo <<<EOS
         <div class="col-sm-6">
 EOS;
 if ($NomNomURL != '' || $BusinessMeetingURL != '' || $SiteSelectionURL != '')
-    drawWSFSButtons($NomNomURL != '', $BusinessMeetingURL != '', $SiteSelectionURL != '', $hasWSFS, $hasNom, $hasMeeting, $siteSelection, $loginId, $loginType, $info);
+    drawWSFSButtons($NomNomURL != '', $BusinessMeetingURL != '', $SiteSelectionURL != '', $hasWSFS, $hasNom, $siteSelection, $loginId, $loginType, $info);
 echo <<<EOS
         </div>
     </div>
@@ -1033,6 +1058,15 @@ if ($allowedPayment) {
     </div>
 EOS;
         outputCustomText('main/afterPayment');
+    } else if ($membershipIssues > 0) {
+        echo <<<EOS
+    <div class='row mt-4'>
+        <div class="col-sm-12">
+            <b>Note:</b> Some memberships are hidden and not available for payment.  They belong to people you manage whose tabs have a pale red background color.<br/>
+            Contact the registration team for further details about the issue with those members.
+        </div>
+    </div>
+EOS;
     }
 
     // create a div and bg color it to separate it logically from the other parts
@@ -1104,12 +1138,19 @@ EOS;
         $mPrimary = $m['primary'];
         $mAge = $m['memAge'];
         $mAgeType = $p['currentAgeType'];
+        if ($p['banned'] == 'Y')
+            $bgColor = "background-color: rgb(255, 192, 192);";
+        else if ($p['deceased'] == 'Y')
+            $bgColor = "background-color: rgb(255, 192, 192);";
+        else
+            $bgColor = "";
+
 // find memberAge and primary membership, only output agetype if no membership
         if ($mAgeType == '') {
             if ($mAge != '')
                 $mAgeLabel = ' <i>' . $ageListIdx[$mAge]['shortname'] . ' [' . $ageListIdx[$mAge]['label'] . ']' . '</i>';
             else
-                $mAgeLabel = 'Age Not Yet Entered';
+                $mAgeLabel = ' <i>Age Not Yet Entered</i>';
         } else {
             $mAgeLabel = ' ' . $ageListIdx[$mAgeType]['shortname'] . ' [' . $ageListIdx[$mAgeType]['label'] . ']';
         }
@@ -1122,7 +1163,7 @@ EOS;
         <button class='nav-link ps-4 pe-4' id='$mid-tab' data-bs-toggle='pill' data-bs-target='#$mid-pane' type='button'
                 role='tab' aria-controls='nav-alexia' aria-selected='false'
                 style="border-width: 4px 4px; border-color: var(--bs-primary); border-radius: 20px 20px 0px 0px; border-bottom: 0px;"
-                onclick="portal.settab('$mid');"><b>$mFullName</b>$mAgeLabel<br/>$mPrimaryMembership
+                onclick="portal.settab('$mid');"><span style="$bgColor"><b>$mFullName</b>$mAgeLabel<br/>$mPrimaryMembership
         </button>
     </li>
 EOS;
@@ -1189,7 +1230,7 @@ EOS;
 
 portalPageFoot();
 
-function drawWSFSButtons($NomNomExists, $BusinessExists, $SiteExists, $hasWSFS, $hasNom, $hasMeeting, $hasSiteSelection, $loginId, $loginType, $info) {
+function drawWSFSButtons($NomNomExists, $BusinessExists, $SiteExists, $hasWSFS, $hasNom, $hasSiteSelection, $loginId, $loginType, $info) {
     $portal_conf = get_conf('portal');
 
 // buttons are NomNom, Site Selection, Virtual Business Meeting
@@ -1279,12 +1320,12 @@ EOS;
         else
             $businessBtnText = 'Log into the Business Meeting';
 
-        if (!$hasMeeting) {
+        if (!$hasWSFS) {
             $businessMeetingButton .= '<span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" ' .
                 'data-bs-title="You must have a WSFS membership AND one of the following supplements: Friend, Attending, Virtual or One Day.">';
         } else {
-            // compute the LUMI password, note this is Seattle Worldcon specific, so it will need to be modified for future worldcons
-            $salt = 'SeattleIn2025';
+            // compute the LUMI password, note this is LIMI specific, so it will need to be modified for future worldcons if they do not use LUMI
+            $salt = getConfValue('client', 'lumiSalt', '');
             $pw = substr(preg_replace('/[a-f]/i', '', md5($loginId . $salt)), 0, 6);
             $un = $info['id'];
             $businessBtnSubText = "<br/>Membership Number: $un<br/>Password: $pw";
@@ -1293,8 +1334,8 @@ EOS;
         $businessURL = $portal_conf['businessmeetingURL'];
 
         $businessMeetingButton .= "<button class='btn btn-primary p-1' type='button' " .
-            ($hasMeeting ? 'onclick="window.open(' . "'$businessURL');" .'"' : ' disabled') . ">$businessBtnText</button>";
-        if (!$hasMeeting)
+            ($hasWSFS ? 'onclick="window.open(' . "'$businessURL');" .'"' : ' disabled') . ">$businessBtnText</button>";
+        if (!$hasWSFS)
             $businessMeetingButton .= '</span>';
     }
     ?>

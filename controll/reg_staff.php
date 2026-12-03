@@ -2,6 +2,7 @@
 require_once "lib/base.php";
 require_once "../lib/notes.php";
 require_once "../lib/policies.php";
+require_once "../lib/gl.php";
 require_once '../lib/profile.php';
 require_once 'lib/sessionAuth.php';
 require_once 'lib/match.php';
@@ -89,6 +90,16 @@ $config_vars['defaultCountry'] = $defaultCountry;
 $policies = getPolicies();
 $policiesCell = drawPoliciesCell($policies);
 [$ageList, $ageListIdx] = getAgeList($conid);
+[$gl, $glNums, $glLabels] = getGL();
+
+// build gl list select options
+$glEditorList = [];
+$glEditorList[''] = 'No GL Assigned';
+$glNumSelect = '<option value="">No GL assigned</option>' . PHP_EOL;
+foreach ($glLabels as $glNum => $glLabel) {
+    $glNumSelect .= '<option value="' . $glNum . '">' . $glNum . ': ' . $glLabel . '</option>';
+    $glEditorList[$glNum] = "$glNum: $glLabel";
+}
 bs_tinymceModal();
 draw_fileManagerModals($authToken);
 // edit memList entry modal
@@ -106,7 +117,7 @@ draw_fileManagerModals($authToken);
             <div class='modal-body' style='padding: 4px; background-color: lightcyan;'>
                 <div class='container-fluid' id='editMemListBlockDiv'>
                     <div class='row mt-4'>
-                        <div class='col-sm-12'><h4>Edit the <span id='editMemListName'>memListName</span> and it's time series</h4></div>
+                        <div class='col-sm-12'><h4>Edit the <span id='editMemListName'>memListName</span> and its price break time series</h4></div>
                     </div>
                     <div class="row">
                         <div class="col-sm-7">
@@ -118,72 +129,57 @@ draw_fileManagerModals($authToken);
                                     <div class='col-sm-auto' id='editMemListConID'></div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Category:</div>
+                                    <div class='col-sm-2'><label for='editMemListSortOrder'>Sort Order:</label></div>
+                                    <div class='col-sm-10'>
+                                        <input type="number" id="editMemListSortOrder" onchange='memListModalMarkDirty(true);'
+                                        placeholder="Sort Order"/>
+                                    </div>
+                                </div>
+                                <div class='row mt-1'>
+                                    <div class='col-sm-2'><label for="memListCategorySelect">Category:</label></div>
                                     <div class='col-sm-10' id="editMemListCategory"></div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Type:</div>
+                                    <div class='col-sm-2'><label for="memListTypeSelect">Type:</label></div>
                                     <div class='col-sm-10' id='editMemListType'></div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Age:</div>
+                                    <div class='col-sm-2'><label for="memListAgeSelect">Age:</label></div>
                                     <div class='col-sm-10' id='editMemListAge'></div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Short Label:</div>
+                                    <div class='col-sm-2'><label for="editMemListLabel">Short Label:</label></div>
                                     <div class='col-sm-10'>
                                         <input type="text" name='editMemListLabel' id='editMemListLabel' placeholder="Short Label"
-                                               onchange='memListModalDirty = true;' size="64" maxlength="64" />
+                                               onchange='memListModalMarkDirty(true);' size="64" maxlength="64" />
                                     </div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Rpt Grouping:</div>
+                                    <div class='col-sm-2'><label for="editMemListRptGrouping">Rpt Grouping:</label></div>
                                     <div class='col-sm-10'>
                                         <input type='text' name='editMemListRptGrouping' id='editMemListRptGrouping' placeholder='Report Grouping'
-                                               onchange='rptGroupingChange(editListMasterRow);' size='64' maxlength='128'/>
+                                               onchange='memListModalMarkDirty(true);' size='64' maxlength='128'/>
                                     </div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Cart Description:</div>
+                                    <div class='col-sm-2'><label for="editMemListCartDesc">Cart Description:</label></div>
                                     <div class='col-sm-10'>
                                         <textarea name='editMemListCartDesc' id='editMemListCartDesc' placeholder='Cart Description'
-                                                  cols='80' rows='5' onchange='memListModalDirty = true;'>
+                                                  cols='80' rows='5' onchange='memListModalMarkDirty(true);'>
                                         </textarea>
                                     </div>
                                 </div>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Price:</div>
-                                    <div class='col-sm-3'>
-                                        <input type='number' class='no-spinners' inputmode='numeric' id='editMemListPrice' name='editMemListPrice' min='0'
-                                               style='text-align: right; width: 6em;' onchange='priceChange(editListMasterRow)'/>
-                                    </div>
-                                    <div class='col-sm-7 text-end'>
-                                        <button class='btn btn-sm btn-primary' onclick='copyCartDesc();'>Copy only Cart Description to Time Series Rows</button>
-                                    </div>
-                                </div>
-                                <div class='row mt-1'>
-                                    <div class='col-sm-2'>Start Date:</div>
-                                    <div class='col-sm-4'>
-                                        <input type="datetime-local" id='editMemListStart' name='editMemListStart'
-                                               onchange='startdateChange(editListMasterRow)'/>
-                                    </div>
-                                    <div class='col-sm-2'>End Date:</div>
-
-                                    <div class='col-sm-4'>
-                                        <input type='datetime-local' id='editMemListEnd' name='editMemListEnd' onchange='enddateChange(editListMasterRow)'/>
-                                    </div>
-                                </div>
-                                <div class='row mt-1'>
-                                    <div class='col-sm-2'>At-Con:</div>
+                                    <div class='col-sm-2'><label for="editMemListAtcon">At-Con:</label></div>
                                     <div class='col-sm-auto'>
-                                        <select name="editMemListAtcon" id="editMemListAtcon" onchange='atconChange(editListMasterRow)'>
+                                        <select name="editMemListAtcon" id="editMemListAtcon" onchange='memListModalMarkDirty(true);'>
                                             <option value='N'>No</option>
                                             <option value='Y'>Yes</option>
                                         </select>
                                     </div>
-                                    <div class='col-sm-auto'>OnLine:</div>
+                                    <div class='col-sm-auto'><label for="editMemListOnline">OnLine:</label></div>
                                     <div class='col-sm-auto'>
-                                        <select name='editMemListOnline' id='editMemListOnline' onchange="onlineChange(editListMasterRow)">
+                                        <select name='editMemListOnline' id='editMemListOnline' onchange="memListModalMarkDirty(true);">
                                             <option value='N'>No</option>
                                             <option value='Y'>Yes</option>
                                         </select>
@@ -191,32 +187,33 @@ draw_fileManagerModals($authToken);
                                 </div>
                             <?php if (getConfValue('con', 'bundlememberships', 0) == 1) { ?>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Bundle:</div>
+                                    <div class='col-sm-2'><label for="editMemListBundle">Bundle:</label></div>
                                     <div class='col-sm-10'>
-                                        <select name='editMemListBundle' id='editMemListBundle' onchange='bundleChanged(editListMasterRow);'>
+                                        <select name='editMemListBundle' id='editMemListBundle' onchange='bundleChanged();'>
                                             <option value='N'>No</option>
                                             <option value='Y'>Yes</option>
                                         </select>
                                     </div>
                                 </div>
-                                <div class='row mt-1'>
-                                    <div class='col-sm-2'>Contains:</div>
+                                <div class='row mt-1' id='editMemListBundleContainsRow'>
+                                    <div class='col-sm-2'><label for="editMemListBundleContains">Contains:</label></div>
                                     <div class="col-sm-auto">
                                         <button class='btn btn-sm btn-primary' type='button'
-                                                onclick="editBundleContains('editMemListBundleContains', 'editMemListStart', 'editMemListEnd');">
+                                                onclick="editBundleContains('editMemListBundleContains');">
                                             Select Contents
                                         </button>
                                     </div>
                                     <div class='col-sm-7'>
-                                        <input type='text' name='editMemListBundleContains' id='editMemListBundleContains' placeholder='List of IDs in bundle'
-                                               onchange='bundleContentsChanged(editListMasterRow);' size='64' maxlength='256'/>
+                                        <input type='text' name='editMemListBundleContains' id='editMemListBundleContains'
+                                               onchange="recomputeBundlePrice()"
+                                               placeholder='List of IDs in bundle' size='64' maxlength='256'/>
                                     </div>
                                 </div>
                             <?php } ?>
                                 <div class='row mt-1'>
-                                    <div class='col-sm-2'>Notes:</div>
+                                    <div class='col-sm-2'><label for="editMemListNotes">Notes:</label></div>
                                     <div class='col-sm-10'>
-                                        <textarea id="editMemListNotes" name="editMemListNotes" cols="80" rows="5" onchange="memListModalDirty = true;">
+                                        <textarea id="editMemListNotes" name="editMemListNotes" cols="80" rows="5" onchange="memListModalMarkDirty(true);">
                                         </textarea>
                                     </div>
                                 </div>
@@ -224,32 +221,12 @@ draw_fileManagerModals($authToken);
                                     <div class='col-sm-2'>Override:</div>
                                     <div class='col-sm-auto'>Category Badge Label:</div>
                                     <div class='col-sm-auto' id='catBadgeLabel'></div>
-                                    <div class='col-sm-auto'>Override Badge Label:</div>
+                                    <div class='col-sm-auto'><label for="editMemListBadgeLabel">Override Badge Label:</label></div>
                                     <div class='col-sm-2'>
                                         <input type='text' name='editMemListBadgeLabel' id='editMemListBadgeLabel' placeholder='blank for no override'
-                                               size='20' maxlength='16' onchange='badgeLabelChange(editListMasterRow);'/>
+                                               size='20' maxlength='16' onchange='memListModalMarkDirty(true);'/>
                                     </div>
                                 </div>
-                                <?php if ($config_vars['useGL'] == 1) { ?>
-                                <div class='row mt-1'>
-                                    <div class='col-sm-2'>Gen. Ledger</div>
-                                    <div class='col-sm-auto me-0'>Num:</div>
-                                    <div class='col-sm-auto ms-0 ps-0 me-0'>
-                                        <input type='text' name='editMemListGLNum' id='editMemListGLNum' placeholder='GL Num' size='16' maxlength='16'
-                                           onchange='glNumChange(editListMasterRow);'
-                                        />
-                                    </div>
-                                    <div class='col-sm-auto me-0'>Label:</div>
-                                    <div class='col-sm-auto ms-0 ps-0 me-0'>
-                                        <input type='text' name='editMemListGLLabel' id='editMemListGLLabel' placeholder='GL Label' size='40' maxlength='64'
-                                            onchange='glLabelChange(editListMasterRow);'
-                                        />
-                                    </div>
-                                </div>
-                                <?php } else { ?>
-                                    <input type='hidden' name='editMemListGLNum' id='editMemListGLNum'/>
-                                    <input type='hidden' name='editMemListGLLabel' id='editMemListGLLabel'/>
-                                <?php } ?>
                             </div>
                         </div>
                         <div class="col-sm-5">
@@ -260,7 +237,7 @@ draw_fileManagerModals($authToken);
                                 <div class='row'>
                                     <div class='col-sm-12 m-0 p-0' id='editMemlistBundleTable'></div>
                                 </div>
-                                <div class='row mt-1' id='editMemlistBundleButtons' name='editMemlistBundleButtons'>
+                                <div class='row mt-1' id='editMemlistBundleButtons'>
                                     <div class='col-sm-auto'>
                                         <button class='btn btn-secondary btn-sm' type='button' onclick="closeBundleSel();">Cancel Changes</button>
                                     </div>
@@ -282,39 +259,21 @@ draw_fileManagerModals($authToken);
                         </div>
                     </div>
                     <div class='row mt-4'>
-                        <div class='col-sm-auto'><h4>Time Series Data</h4></div>
-                        <div class="col-sm-auto">
-                            <button class="btn btn-sm btn-primary" onclick="copyMemListChanges();">Copy Changes above to Time Series Rows</button>
-                        </div>
-                        <div class='col-sm-auto'>
-                            <button class='btn btn-sm btn-primary' onclick='resetEndDates();'>Align End Date to Next Start Date</button>
-                        </div>
-                        <div class='col-sm-auto'>
-                            <button class='btn btn-sm btn-primary' onclick='reSortTimeSeries();'>Re-sort into Time Series Order</button>
+                        <div class='col-sm-auto'><h4>Price Break Time Series Data</h4></div>
+                        <div class='col-sm-auto' id="createSeriesBtn"><button class='btn btn-primary btn-sm' type='button' onclick="createNewSeries();">
+                                Create Default Series from Price Break Date Ranges
+                            </button>
                         </div>
                     </div>
                     <div class='row mt-2'>
-                        <div class="col-sm-1 p-0 m-0">
-                            <div class="container-fluid p-0 m-0">
-                                <div class="row">
-                                    <div class="col-sm-6" style='text-align: center;'>Sort</div>
-                                    <div class="col-sm-6" style='text-align: center;'>ID</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-sm-1" style='text-align: center;'>Price</div>
+                        <div class="col-sm-1" style='text-align: right;'>Del</div>
+                        <div class="col-sm-1" style='text-align: right;'>ID</div>
+                        <div class="col-sm-1" style='text-align: right;'>Price</div>
+                        <div class="col-sm-2">Nick Name</div>
                         <div class="col-sm-2">Start Date</div>
                         <div class="col-sm-2">End Date</div>
-                        <div class="col-sm-1">At-Con ONL</div>
-
                         <?php if ($config_vars['useGL'] == 1) { ?>
-                        <div class='col-sm-1'>O/Ride Label</div>
-                        <div class='col-sm-1'>Rpt Grp</div>
-                        <div class="col-sm-1">GL Num</div>
-                        <div class="col-sm-1">GL Label</div>
-                        <?php } else { ?>
-                        <div class='col-sm-2'>O/Ride Label</div>
-                        <div class='col-sm-2'>Rpt Grp</div>
+                        <div class="col-sm-2">General Ledger</div>
                         <?php } ?>
                     </div>
 <?php
@@ -322,90 +281,34 @@ draw_fileManagerModals($authToken);
         $bgColor = $i % 2 ? 'light-cyan' : '#e0e0e0';
 ?>
                     <div class='row mt-1 pt-1 mb-0 pb-1' style="background-color: <?php echo $bgColor;?>">
-                        <div class='col-sm-1 ps-0 pe-0 ms-0 me-0'>
-                            <div class='container-fluid p-0 m-0'>
-                                <div class='row'>
-                                    <div class='col-sm-6' style='text-align: right;'>
-                                        <input type='number' class='no-spinners' inputmode='numeric' id='EMLTS<?php echo $i; ?>_Sort'
-                                               style='text-align: right; width: 3em;' min='0'/>
-                                    </div>
-                                    <div class='col-sm-6' id="EMLTS<?php echo $i; ?>_ID" style='text-align: right;'></div>
-                                </div>
-                            </div>
-                        </div>
+                        <div class='col-sm-1' style='text-align: right;' id="EMLTS<?php echo $i; ?>_USES"
+                             onclick="deleteRowChanged(<?php echo $i;?>)"></div>
+                        <div class='col-sm-1' id="EMLTS<?php echo $i; ?>_ID" style='text-align: right;'></div>
                         <div class='col-sm-1'>
                             <input type='number' class='no-spinners' inputmode='numeric' id='EMLTS<?php echo $i;?>_Price'
-                                   style="text-align: right; width: 6em;" min='0' onchange="tsPriceChange(<?php echo $i;?>)"/>
+                                   style="text-align: right; width: 6em;" min='0' onchange="memListModalMarkDirty(true);"/>
+                            <input type='hidden' id='EMLTS<?php echo $i;?>_to_delete' value='0'/>
+                        </div>
+                         <div class='col-sm-2' id="EMLTS<?php echo $i;?>_NickNameSel">
+                            <select id='EMLTS<?php echo $i;?>_NickName' onchange='nickNameChanged(<?php echo $i;?>)'>
+                                <option value="">Custom</option>
+                            </select>
                         </div>
                         <div class='col-sm-2'>
-                            <input type='datetime-local' id='EMLTS<?php echo $i;?>_Start' onchange="tsStartChange(<?php echo $i;?>)"/>
+                            <input type='datetime-local' id='EMLTS<?php echo $i;?>_Start' onchange='dateChanged(<?php echo $i;?>);'/>
                         </div>
                         <div class='col-sm-2'>
-                            <input type='datetime-local' id='EMLTS<?php echo $i;?>_End' onchange="tsEndChange(<?php echo $i;?>)"/>
-                        </div>
-                        <div class='col-sm-1'>
-                            <select id="EMLTS<?php echo $i;?>_Atcon" onchange="tsAtconChange(<?php echo $i;?>)">
-                                <option value='N'>No</option>
-                                <option value='Y'>Yes</option>
-                            </select>
-                            <select id="EMLTS<?php echo $i;?>_Online" onchange="tsOnlineChange(<?php echo $i;?>)">
-                                <option value='N'>No</option>
-                                <option value='Y'>Yes</option>
-                            </select>
+                            <input type='datetime-local' id='EMLTS<?php echo $i;?>_End' onchange='dateChanged(<?php echo $i;?>);'/>
                         </div>
                         <?php if ($config_vars['useGL'] == 1) { ?>
-                        <div class='col-sm-1'>
-                            <input type='text' id='EMLTS<?php echo $i;?>_badgeLabel' placeholder='O/R Badge Lbl' size='12' maxlength='16'
-                                   onchange="tsBadgeLabelChange(<?php echo $i;?>)"
-                            />
+                        <div class='col-sm-2'>
+                            <select id='EMLTS<?php echo $i;?>_glNum' onchange='memListModalMarkDirty(true);'>
+                                <?php echo $glNumSelect; ?>
+                            </select>
                         </div>
-                        <div class='col-sm-1'>
-                            <input type='text' id='EMLTS<?php echo $i;?>_rptGrouping' placeholder='Rpt Group' size='12' maxlength='128'
-                                   onchange="tsRptGroupingChange(<?php echo $i;?>)"
-                            />
-                        </div>
-                        <div class='col-sm-1'>
-                            <input type='text' id='EMLTS<?php echo $i;?>_glNum' placeholder='GL Num' size='12' maxlength='16'
-                                   onchange="tsGlNumChange(<?php echo $i;?>)"
-                            />
-                        </div>
-                        <div class='col-sm-1'>
-                            <input type='text' id='EMLTS<?php echo $i;?>_glLabel' placeholder='GL Label' size='12' maxlength='64'
-                                   onchange="tsGlLabelChange(<?php echo $i;?>)"
-                            />
-                        </div>
-                        <?php } else { ?>
-                            <div class='col-sm-1'>
-                                <input type='text' id='EMLTS<?php echo $i;?>_badgeLabel' placeholder='O/R Badge Lbl' size='12' maxlength='16'
-                                       onchange="tsBadgeLabelChange(<?php echo $i;?>)"
-                                />
-                            </div>
-                            <div class='col-sm-3'>
-                                <input type='text' id='EMLTS<?php echo $i;?>_rptGrouping' placeholder='Rpt Group' size='48' maxlength='128'
-                                       onchange="tsRptGroupingChange(<?php echo $i;?>)"
-                                />
-                            </div>
                         <?php } ?>
                     </div>
-<?php
-        if (getConfValue('con', 'bundlememberships', 0) == 1) { ?>
-                    <div class='row pt-1 mt-0 mb-1 pb-1' name='TScontains' style="background-color: <?php echo $bgColor;?>">
-                        <div class="col-sm-2"></div>
-                        <div class='col-sm-auto'>Contains:</div>
-                        <div class='col-sm-auto'>
-                            <button class='btn btn-sm btn-primary' type='button'
-                                    onclick="editBundleContains(<?php
-                                        echo "'EMLTS" . $i . "_contains', 'EMLTS" . $i . "_Start', 'EMLTS" . $i . "_End');";
-                                    ?>">Select This Rows Contents Only</button>
-                        </div>
-                        <div class='col-sm-auto'>
-                            <input type='text' name='editMemListBundleContains' id='EMLTS<?php echo $i;?>_contains' placeholder='List of IDs in bundle'
-                                   onchange=tsBundleContentsChanged(<?php echo $i;?>) size='64' maxlength='256'/>
-                        </div>
-                    </div>
-        <?php }
-    }
-?>
+    <?php } ?>
                 </div>
             </div>
             <div class='modal-footer'>
@@ -458,7 +361,7 @@ draw_fileManagerModals($authToken);
     </div>
 </div>
 <div id='merge-edit' class='modal modal-xl fade' tabindex='-1' aria-labelledby='Edit Resulting Merged Person' aria-hidden='true'
-     style='--bs-modal-width: 95%;'>
+     style='--bs-modal-width: 98%;'>
     <div class='modal-dialog'>
         <div class='modal-content'>
             <div class='modal-header bg-primary text-bg-primary'>
@@ -1039,6 +942,15 @@ draw_fileManagerModals($authToken);
                     <div class='col-sm-10 p-0' id='edit_registration_label'></div>
                 </div>
                 <div class='row mt-1'>
+                    <div class='col-sm-1'>
+                        <lable for='editNote'>Note:</lable>
+                    </div>
+                    <div class='col-sm-auto'>
+                        <input type='text' class='form-control form-control-sm' id='editNote'
+                               size='128' maxlength='220' placeholder='Enter reason for editing registration'>
+                    </div>
+                </div>
+                <div class='row mt-1'>
                     <div class='col-sm-1'>Reg Type:</div>
                     <div class='col-sm-auto'>New:</div>
                     <div class='col-sm-auto' id='edit_memSelect'></div>
@@ -1058,20 +970,38 @@ draw_fileManagerModals($authToken);
                 </div>
                 <?php if ($config_vars['finance']) { ?>
                 <div class='row mt-1'>
+                    <div class='col-sm-1'>Net Price:</div>
+                    <div class='col-sm-auto'>New:</div>
+                    <div class='col-sm-auto'>
+                        <input type='number' placeholder='New Net Price' id='edit_newNetPrice' style='text-align: right;'/>
+                    </div>
+                    <div class='col-sm-auto'>Original:</div>
+                    <div class='col-sm-auto' id='edit_origNetPrice'></div>
+                </div>
+                <div class='row mt-1'>
                     <div class='col-sm-1'>Paid:</div>
                     <div class='col-sm-auto'>New:</div>
                     <div class='col-sm-auto'>
-                        <input type='number' placeholder='New Paid' id='edit_newPaid'/>
+                        <input type='number' placeholder='New Paid' id='edit_newPaid' style='text-align: right;'/>
                     </div>
                     <div class='col-sm-auto'>Original:</div>
                     <div class='col-sm-auto' id='edit_origPaid'></div>
                 </div>
-                    <?php } ?>
+                <div class='row mt-1'>
+                    <div class='col-sm-1'>Total Taxes:</div>
+                    <div class='col-sm-auto'>New:</div>
+                    <div class='col-sm-auto'>
+                        <input type='number' placeholder='New Total Tax' id='edit_newTotalTax' style='text-align: right;'/>
+                    </div>
+                    <div class='col-sm-auto'>Original:</div>
+                    <div class='col-sm-auto' id='edit_origTotalTax'></div>
+                </div>
+                <?php } ?>
                 <div class='row mt-1'>
                     <div class='col-sm-1'>Coupon:</div>
                     <div class='col-sm-auto'>New:</div>
                     <div class='col-sm-auto'>
-                        <input type='number' placeholder='New Coupon' id='edit_newCoupon'/>
+                        <input type='number' placeholder='New Coupon' id='edit_newCoupon' style='text-align: right;'/>
                     </div>
                     <div class='col-sm-auto'>Original:</div>
                     <div class='col-sm-auto' id='edit_origCoupon'></div>
@@ -1080,7 +1010,7 @@ draw_fileManagerModals($authToken);
                     <div class='col-sm-1'>Cpn Disc:</div>
                     <div class='col-sm-auto'>New:</div>
                     <div class='col-sm-auto'>
-                        <input type='number' placeholder='New Coupon' id='edit_newCouponDiscount'/>
+                        <input type='number' placeholder='New Coupon' id='edit_newCouponDiscount' style='text-align: right;'/>
                     </div>
                     <div class='col-sm-auto'>Original:</div>
                     <div class='col-sm-auto' id='edit_origCouponDiscount'></div>
@@ -1106,7 +1036,7 @@ draw_fileManagerModals($authToken);
                 </div>
             </div>
             <div class='container-fluid'>
-                <div "class=row mt-2">
+                <div class="row mt-2">
                     <div class="col-sm-12" id="changeMessageDiv"></div>
                 </div>
             </div>
@@ -1131,6 +1061,11 @@ draw_fileManagerModals($authToken);
                 <div id="regadminemail" hidden="true"><?php echo getConfValue('con', 'regadminemail');?></div>
                 <div id="receipt-text" hidden="true"></div>
                 <div id="receipt-tables" hidden="true"></div>
+                <div class='container-fluid'>
+                    <div class='row mt-2'>
+                        <div class='col-sm-12' id='receiptMessageDiv'></div>
+                    </div>
+                </div>
             </div>
             <div class='modal-footer'>
                 <button class='btn btn-sm btn-secondary' data-bs-dismiss='modal'>Close</button>
@@ -1165,6 +1100,9 @@ draw_fileManagerModals($authToken);
     var config = <?php echo json_encode($config_vars); ?>;
     var policies = <?php echo json_encode($policies); ?>;
     var fullConfig = <?php echo json_encode(getFullConfig()); ?>;
+    var gl = <?php echo json_encode($glNums); ?>;
+    var glLabels = <?php echo json_encode($glLabels); ?>;
+    var glEditorList = <?php echo json_encode($glEditorList); ?>;
 </script>
 <ul class='nav nav-tabs mb-3' id='regadmin-tab' role='tablist'>
     <li class='nav-item' role='presentation'>
@@ -1246,12 +1184,12 @@ draw_fileManagerModals($authToken);
 ?>
     <div class='container-fluid'>
         <div class="row">
-            <div class="col-sm-1"><label for="regListSearch">Restrict To:</label></div>
+            <div class="col-sm-auto"><label for="regListSearch">Find:</label></div>
             <div class="col-sm-auto">
                 <input type="text" size="48" maxlength="256" placeholder="PERID, TID, or name/badge name/email search string"
                        id="regListSearch" name="regListSearch"/>
             </div>
-            <div class="col-sm-auto"><label for="limitConid">Convention Year:</label></div>
+            <div class="col-sm-auto"><label for="limitConid">Con Year:</label></div>
             <div class="col-sm-auto">
                 <select id="limitConid" name="limitConid">
 <?php
@@ -1263,8 +1201,18 @@ draw_fileManagerModals($authToken);
                 </select>
             </div>
             <div class="col-sm-auto">
-                <button class='btn btn-primary mb-4 ms-4' onclick='getData("s");'>Search Registration List</button>
-                <button class='btn btn-warning mb-4 ms-4' onclick='getData("f");'>Load Full Registration List</button>
+                <button class='btn btn-primary btn-sm mb-2 ms-2' onclick='getData("s");'>Search Reg List</button>
+                <button class='btn btn-warning btn-sm mb-2 ms-2' onclick='getData("f");'>Full Reg List</button>
+                <button class='btn btn-warning btn-sm mb-2 ms-2' onclick='getData("e");'>Download Reg Excel Only</button>
+                <button class='btn btn-warning btn-sm mb-2 ms-2' onclick='getData("c");'>Download Reg CSV Only</button>
+            </div>
+        </div>
+        <div class='row'>
+            <div class='col-sm-12 p-0 ms-2 me-1'>
+                <div><b>Actions:&emsp;C:<u>C</u></b>hange Record,&emsp;<b>R:</b>Display <b><u>R</u></b>eceipt,&emsp;
+                    <b>H:</b>Display <b><u>H</u></b>istory,&emsp;
+                    <b>N:</b>Display <b><u>N</u></b>otes,&emsp;<b>P:</b>Edit <b><u>P</u></b>erson,&emsp;<b>M:<u>M</u></b>atch Person
+                </div>
             </div>
         </div>
         <div class='row'>
@@ -1398,7 +1346,7 @@ page_foot($page);
 
 function drawFilters() {
 ?>
-<div class="container-fluid" id="regListFilters">
+<div class="container-fluid" id="regListFilters" hidden>
     <div class="row mb-2">
         <div class="col-sm-auto me-2 p-0">Click on a row to toggle filtering by that value</div>
         <div class="col-sm-auto me-1 p-0">

@@ -3,6 +3,7 @@
 
 require_once('../lib/base.php');
 require_once('../../lib/log.php');
+require_once('../../lib/updateAgeFromMembership.php');
 
 // use common global Ajax return functions
 global $returnAjaxErrors, $return500errors;
@@ -161,7 +162,7 @@ $num_ins = 0;
 // load the memList for comparision against this cart for valid prices for new items not in the database added to the cart
 $memListQ = <<<EOS
 SELECT id, price, startdate, enddate, label, c.variablePrice
-FROM memList m
+FROM memListFull m
 JOIN memCategories c ON m.memCategory = c.memCategory
 WHERE (conid = ? OR conid = (? + 1)) AND startdate <= NOW() AND enddate > NOW() AND online = 'Y';
 EOS;
@@ -187,7 +188,7 @@ if (sizeof($cart) > 0) {
 SELECT r.id, r.perid, r.newperid, r.status, r.price, r.paid, r.couponDiscount, r.create_trans,
        m.price AS memPrice
 FROM reg r
-JOIN memList m ON m.id = r.memId
+JOIN memListFull m ON m.id = r.memId AND r.mldId = m.mdId
 WHERE r.id = ?
 EOS;
             $cR = dbSafeQuery($cQ, 'i', array($cartRow['id']));
@@ -229,14 +230,14 @@ EOS;
             }
             // insert the new reg record into the cart
             $iQ = <<<EOS
-INSERT INTO reg(conid, perid, newperid, create_trans, complete_trans, price, status, create_user, memId)
-SELECT ?, IFNULL(p.id, n.perid) AS perid, n.id AS newperid, ?, ?, ?, ?, ?, m.id
-FROM memList m
+INSERT INTO reg(conid, perid, newperid, create_trans, complete_trans, price, status, create_user, memId, mldId)
+SELECT ?, IFNULL(p.id, n.perid) AS perid, n.id AS newperid, ?, ?, ?, ?, ?, m.id, m.mdId
+FROM memListFull m
 LEFT OUTER JOIN perinfo p ON p.id = ?
 LEFT OUTER JOIN newperson n ON n.id = ?
-WHERE m.id = ?;
+WHERE m.id = ? and m.mdId = ?;
 EOS;
-            $typeStr = 'iiidsiiii';
+            $typeStr = 'iiidsiiiii';
             // check if this is a bundle, if so loop over the bundle items
             if (str_starts_with($cartRow['label'], 'Bundle: ')) {
                 // get the notes to find the contents of the bundle
@@ -255,9 +256,9 @@ EOS;
                 $bundle = $nR->fetch_row()[0];
                 $nR->free();
                 $nQ = <<<EOS
-SELECT id, conid, price
-FROM memList
-WHERE id = ?;
+SELECT id, mdId, conid, price
+FROM memListFull
+WHERE id = ? AND startdate <= NOW() AND enddate > NOW();
 EOS;
 
                 $bundle = explode(',', substr($bundle, 0, strpos($bundle, '/')));
@@ -278,7 +279,8 @@ EOS;
                         $loginId,
                         $personType == 'p' ? $personId : -1,
                         $personType == 'n' ? $personId : -1,
-                        $nL['id']
+                        $nL['id'],
+                        $nL['mdId']
                     );
                     $new_cartid = dbSafeInsert($iQ, $typeStr, $valArray);
                     if ($new_cartid === false || $new_cartid < 0) {
@@ -300,7 +302,8 @@ EOS;
                     $loginId,
                     $personType == 'p' ? $personId : -1,
                     $personType == 'n' ? $personId : -1,
-                    $cartRow['memId']
+                    $cartRow['memId'],
+                    $cartRow['mdId']
                 );
                 $new_cartid = dbSafeInsert($iQ, $typeStr, $valArray);
                 if ($new_cartid === false || $new_cartid < 0) {
@@ -364,6 +367,13 @@ EOS;
         }
     }
 }
+
+// in the case their age is still null, find the age and update it from the regs they just added to the cart.
+// this should not happen, but this is the just in case item for those of type all that were added from a bundle, etc.
+$ageMsg = updateAgeFromMembership($personId, $personType, $conid);
+if ($ageMsg != '')
+    $response['message'] .= "<br/>". $ageMsg;
+
 
 if ($response['message'] == '') {
     $response['status'] = 'success';

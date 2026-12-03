@@ -104,13 +104,16 @@ $curLocale = locale_get_default();
 $dolfmt = new NumberFormatter($curLocale == 'en_US_POSIX' ? 'en-us' : $curLocale, NumberFormatter::CURRENCY);
 // get the specific information allowed
 $regionYearQ = <<<EOS
-SELECT er.id, name, description, ownerName, ownerEmail, includedMemId, additionalMemId, mi.price AS includedPrice, ma.price AS additionalPrice,
-       mi.glNum AS includedGLNum, ma.glNum AS additionalGLNum, ery.mailinFee, ery.atconIdBase, ery.mailinIdBase, ery.mailinGLNum, ery.mailinGLLabel
+SELECT er.id, name, description, ownerName, ownerEmail, includedMemId, mi.mdId AS includedMdId, mi.price AS includedPrice, mi.glNum AS includedGLNum,
+       mi.label AS includedLabel, mi.notes AS includedNotes,
+       additionalMemId, ma.mdId AS additionalMdId, ma.price AS additionalPrice, ma.glNum AS additionalGLNum, 
+       ma.label AS additionalLabel, ma.notes AS additionalNotes,
+       ery.mailinFee, ery.atconIdBase, ery.mailinIdBase, ery.mailinGLNum
 FROM exhibitsRegionYears ery
 JOIN exhibitsRegions er ON er.id = ery.exhibitsRegion
-LEFT OUTER JOIN memList mi ON ery.includedMemId = mi.id
-LEFT OUTER JOIN memList ma ON ery.additionalMemId = ma.id
-WHERE ery.id = ?;
+LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id
+LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id
+WHERE ery.id = ? AND mi.startDate <= NOW() AND mi.endDate > NOW() AND ma.startDate <= NOW() AND ma.endDate > NOW();
 EOS;
 $regionYearR = dbSafeQuery($regionYearQ, 'i', array($regionYearId));
 if ($regionYearR == false || $regionYearR->num_rows != 1) {
@@ -120,6 +123,9 @@ if ($regionYearR == false || $regionYearR->num_rows != 1) {
 }
 $region = $regionYearR->fetch_assoc();
 $regionYearR->free();
+
+$includedMlist = buildMlist($region, $region['includedLabel'], 'included');
+$additionalMlist = buildMlist($region, $region['additionalLabel'], 'additional');
 
 //$response['region'] = $region;
 
@@ -154,7 +160,7 @@ $response['exhibitorRegionYear'] = $eryID;
 // now the space information for this regionYearId
 $spaceQ = <<<EOS
 SELECT e.*, esp.price as approved_price, esp.includedMemberships, esp.additionalMemberships, s.name, esp.description, ry.exhibitorNumber,
-       y.exhibitorId, ex.exhibitorName, ex.artistName, er.name AS regionName, esp.glNum, esp.glLabel, ery.includedMemId, ery.additionalMemId
+       y.exhibitorId, ex.exhibitorName, ex.artistName, er.name AS regionName, esp.glNum, ery.includedMemId, ery.additionalMemId
 FROM exhibitorRegionYears ry
 JOIN exhibitorSpaces e ON (e.exhibitorRegionYear = ry.id)
 JOIN exhibitorYears y ON (y.id = ry.exhibitorYearId)
@@ -214,10 +220,11 @@ $membership_fields = array('fname' => $required != '', 'mname' => false, 'lname'
                            'addr' => $required == 'addr' || $required == 'all', 'addr2' => false,
                            'city' => $required == 'addr' || $required == 'all', 'state' => $required == 'addr' || $required == 'all',
                            'zip' => $required == 'addr' || $required == 'all', 'country' => $required == 'addr' || $required == 'all',
-                           'email' => true, 'phone' => false, 'badge_name' => false, 'badgeNameL2' =>  false,  'age' => 1);
+                           'emergencyContact' => false, 'email' => true, 'phone' => false, 'badge_name' => false, 'badgeNameL2' =>  false,
+                           'age' => 1);
 $membership_names = array('fname' => 'First Name', 'mname' => 'Middle Name', 'lname' => 'Last Name', 'suffix' => 'Suffix', 'legalName' => 'Legal Name',
                           'addr' => 'Address Line 1', 'addr2' => 'Company/Address Line 2', 'city' => 'City', 'state' => 'State/Province',
-                          'zip' => 'Zip Code/Postal Code', 'country' => 'Country',
+                          'zip' => 'Zip Code/Postal Code', 'country' => 'Country', 'emergencyContact' => 'Emergency Contact',
                           'email' => 'Email Address', 'phone' => 'Phone Number', 'badge_name' => 'Badge Name', 'badgeNameL2' => 'Badge Line 2',
                           'age' => 'Age');
 
@@ -259,7 +266,7 @@ for ($num = 0; $num < $includedMembershipsMax; $num++) {
         if ($val != '' && ($field == 'fname' || $field == 'lname')) {
             $nonefound = false;
         } else {
-            if ($required) {
+            if ($required && $val == '') {
                 $notfound[] = $membership_names[$field];
                 $allrequired = false;
             }
@@ -314,7 +321,7 @@ for ($num = 0; $num < $additionalMembershipsMax; $num++) {
         if ($val != '' && ($field == 'fname' || $field == 'lname')) {
             $nonefound = false;
         } else {
-            if ($required) {
+            if ($required && $val = '') {
                 $notfound[] = $membership_names[$field];
                 $allrequired = false;
             }
@@ -376,26 +383,33 @@ $transid = null;
 $managedByNew = null;
 for ($i = 0; $i < count($includedMembershipStatus); $i++) {
     if ($includedMembershipStatus[$i]) {
-        $badge = buildBadge($authToken, $membership_fields, 'i', $i, $region, $conid, $transid, $portalName, $managedByNew);
+        $badge = buildBadge($authToken, $membership_fields, 'i', $i, $region, $conid, $transid, $portalName, $managedByNew, $includedMlist);
         if ($managedByNew === null)
-            $managedByNew = $badge['newperid'];
-        $transid = $badge['transid'];
-        $status_msg .= $badge['status'];
-        $error_msg .= $badge['error'];
-        $badges[] = $badge;
+            $managedByNew = $badge[0]['newperid'];
+        $transid = $badge[0]['transid'];
+        $status_msg .= $badge[0]['status'];
+        $error_msg .= $badge[0]['error'];
+        $badges = array_merge($badges, $badge);
     }
 }
 for ($i = 0; $i < count($additionalMembershipStatus); $i++) {
     if ($additionalMembershipStatus[$i]) {
-        $badge = buildBadge($authToken, $membership_fields, 'a', $i, $region, $conid, $transid, $portalName, $managedByNew);
+        $badge = buildBadge($authToken, $membership_fields, 'a', $i, $region, $conid, $transid, $portalName, $managedByNew, $additionalMlist);
         if ($managedByNew === null)
-            $managedByNew = $badge['newperid'];
-        $transid = $badge['transid'];
-        $badges[] = $badge;
-        $status_msg .= $badge['status'];
-        $error_msg .= $badge['error'];
+            $managedByNew = $badge[0]['newperid'];
+        $transid = $badge[0]['transid'];
+        $status_msg .= $badge[0]['status'];
+        $error_msg .= $badge[0]['error'];
+        $badges = array_merge($badges, $badge);
     }
 }
+
+if ($error_msg != '') {
+    $error_msg = "There were some issues with your request.<br/>Please seek assistance.<br/><br/>$error_msg\n";
+    ajaxSuccess(array ('status' => 'error', 'error' => $error_msg));
+}
+
+// ok, all the data built correctly, now build the order
 if ($transid === null) {
     // no tranasction yet, because no badges
     $transQ = <<<EOS
@@ -416,11 +430,11 @@ SELECT R.id AS badge,
     NP.first_name AS fname, NP.middle_name AS mname, NP.last_name AS lname, NP.suffix AS suffix,
     NP.email_addr AS email,
     NP.address AS street, NP.city AS city, NP.state AS state, NP.zip AS zip, NP.country AS country,
-    NP.id as id, R.price AS price, M.memAge AS age, NP.badge_name, NP.badgeNameL2, NP.legalName, R.memId,
+    NP.id as id, R.price AS price, M.memAge AS age, NP.badge_name, NP.badgeNameL2, NP.legalName, R.memId, R.mldId,
     M.label, M.label AS shortname, A.shortname AS ageshortname, M.memCategory, M.memType, M.glNum, R.perid, R.newperid, R.id AS regId
 FROM newperson NP
 JOIN reg R ON (R.newperid=NP.id)
-JOIN memList M ON (M.id = R.memID)
+JOIN memListFull M ON (M.id = R.memId AND M.mdId = R.mldId)
 JOIN ageList A ON (A.ageType = M.memAge AND M.conid = A.conid)
 WHERE NP.transid=?;
 EOS;
@@ -494,6 +508,7 @@ if ($totprice > 0) {
         'referenceId' => $referenceId,
         'transid' => $transid,
         'preTaxAmt' => $orderRtn['preTaxAmt'],
+        'netAmount' => $orderRtn['netAmount'],
         'taxAmt' => $orderRtn['taxAmt'],
         'taxes' => $orderRtn['taxes'],
         'vendorId' => $exhId,
@@ -511,13 +526,44 @@ if ($totprice > 0) {
         'total' => $totprice,
     );
 
-
     $response['results'] = $results;
     $response['orderRtn'] = $orderRtn;
     $response['orderId'] = $orderRtn['orderId'];
     $response['status'] = 'success';
     $response['message'] = 'Order created, now please enter your payment information';
 } else {
+    $orderRtn = [];
+    $orderRtn['taxes'] = [];
+    $orderRtn['totalAmt'] = 0;
+    $orderRtn['preTaxAmt'] = 0;
+    $orderRtn['taxAmt'] = 0;
+    $referenceId = $transid . '-' . 'pay-' . time();
+    $results = array(
+        'source' => $portalType,
+        'totalAmt' => 0,
+        'orderId' => 'No Order Needed',
+        'customerId' => $custId,
+        'locationId' => $ccLocation,
+        'referenceId' => $referenceId,
+        'transid' => $transid,
+        'preTaxAmt' => $orderRtn['preTaxAmt'],
+        'taxAmt' => $orderRtn['taxAmt'],
+        'taxes' => $orderRtn['taxes'],
+        'vendorId' => $exhId,
+        'salesTaxId' => $salesTaxId,
+        'specialrequests' => $specialRequests,
+        'region' => $region,
+        'vendor' => $exhibitor,
+        'exhibits' => $portalType,
+        'counts' => null,
+        'spaces' => $spaces,
+        'mailInFee' => [$mailIn],
+        'price' => $totprice,
+        'badges' => $badgeResults,
+        'formbadges' => $badges,
+        'total' => $totprice,
+    );
+    $response['orderRtn'] = $orderRtn;
     $response['results'] = $results;
     $response['rtn'] = [];
     $response['order'] = 'none';
@@ -527,18 +573,74 @@ if ($totprice > 0) {
 ajaxSuccess($response);
 return;
 
+// build the list of memberships decoded for include and additional
+function buildMlist($region, $label, $type) {
+    $numSplit = 0;
+    $Mlist = [];
+    if (str_starts_with($label, 'Bundle: ')) {
+        $bQ = <<<EOS
+SELECT id, mdId, price, glNum, label
+FROM memListFull
+WHERE id = ? AND startdate <= NOW() and enddate > NOW();;
+EOS;
+        $bundleId = $type == 'included' ? $region['includedMemId'] : $region['additionalMemId'];
+        $notes = $type == 'included' ? $region['includedNotes'] : $region['additionalNotes'];
+        // its a bundle, get the bundle contents
+        $bundle = explode(',', strstr($notes, '/', true));
+        $numSplit = count($bundle);
+    }
+
+    // if bundle has contents expand it
+    if ($numSplit > 0) {
+        foreach ($bundle as $reg) {
+            $bR = dbSafeQuery($bQ, 'i', array ($reg));
+            if ($bR === false || $bR->num_rows != 1) {
+                $response['error'] = "Error adding bundle membership $bundleId, seek assistance.";
+                ajaxSuccess($response);
+                return;
+            }
+            $bL = $bR->fetch_assoc();
+            $mitem = [];
+            $mitem['id'] = $bL['id'];
+            $mitem['mdId'] = $bL['mdId'];
+            $mitem['label'] = $bL['label'];
+            $mitem['price'] = $bL['price'];
+            $mitem['glNum'] = $bL['glNum'];
+            $Mlist[] = $mitem;
+            $bR->free();
+        }
+    } else {
+        // its a direct membership, build the value directly
+        $mitem = [];
+        $mitem['id'] = $type == 'included' ? $region['includedMemId'] : $region['additionalMemId'];
+        $mitem['mdId'] = $type == 'included' ? $region['includedMdId'] : $region['additionalMdId'];
+        $mitem['label'] = $type == 'included' ? $region['includedLabel'] : $region['additionalLabel'];
+        $mitem['price'] = $type == 'included' ? $region['includedPrice'] : $region['additionalPrice'];
+        $mitem['glNum'] = $type == 'included' ? $region['includedGLNum'] : $region['additionalGLNum'];
+        $Mlist[] = $mitem;
+    }
+    return $Mlist;
+}
+
 // build the badge structure and insert the person into newperson, trans, reg after checking for exact match
-function buildBadge($authToken, $fields, $type, $index, $region, $conid, $transid, $portalName, $managedByNew) {
+function buildBadge($authToken, $fields, $type, $index, $region, $conid, $transid, $portalName, $managedByNew, $Mlist) {
     $badge = array();
+    $badges = array();
     $prefix = $type . '_' . $index . '_';
     if ($type == 'i') {
         $memid = $region['includedMemId'];
+        $mdId = $region['includedMdId'];
         $memprice = $region['includedPrice'];
         $glNum = $region['includedGLNum'];
+        $label = $region['includedLabel'];
+        $notes = $region['includedNotes'];
     } else {
         $memid = $region['additionalMemId'];
+        $mdId = $region['additionalMdId'];
         $memprice = $region['additionalPrice'];
         $glNum = $region['additionalGLNum'];
+        $label = $region['additionalLabel'];
+        $notes = $region['additionalNotes'];
     }
 
     foreach ($fields as $field => $required) {
@@ -546,6 +648,8 @@ function buildBadge($authToken, $fields, $type, $index, $region, $conid, $transi
     }
     $badge['price'] = $memprice;
     $badge['memId'] = $memid;
+    $badge['mldId'] = $mdId;
+    $badge['label'] = $label;
     $badge['contact'] = 'Y';
     $badge['share'] = 'Y';
     $badge['type'] = $type;
@@ -567,17 +671,18 @@ function buildBadge($authToken, $fields, $type, $index, $region, $conid, $transi
 
     $value_arr = array($badge['lname'], $badge['mname'], $badge['fname'], $badge['suffix'], $legalName, $badge['email'], $badge['phone'],
         $badge['badge_name'], $badge['badgeNameL2'],
-        $badge['addr'], $badge['addr2'], $badge['city'], $badge['state'], $badge['zip'], $badge['country'], $badge['contact'], $badge['share'],
-        $currentAgeType, $currentAgeConId, $managedByNew);
+        $badge['addr'], $badge['addr2'], $badge['city'], $badge['state'], $badge['zip'], $badge['country'], $badge['emergencyContact'],
+        $badge['contact'], $badge['share'], $currentAgeType, $currentAgeConId, $managedByNew);
 
     $insertQ = <<<EOS
 INSERT INTO newperson(last_name, middle_name, first_name, suffix, legalName, email_addr, phone, badge_name, badgeNameL2,
-                      address, addr_2, city, state, zip, country, contact_ok, share_reg_ok, currentAgeType, currentAgeConId, managedByNew)
+                      address, addr_2, city, state, zip, country, emergencyContact,
+                      contact_ok, share_reg_ok, currentAgeType, currentAgeConId, managedByNew)
     VALUES(IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''),
-     IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), ?, ?, ?, ?, ?);
+     IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), IFNULL(?, ''), ?, ?, ?, ?, ?);
 EOS;
 
-    $newid = dbSafeInsert($insertQ, 'ssssssssssssssssssii', $value_arr);
+    $newid = dbSafeInsert($insertQ, 'sssssssssssssssssssii', $value_arr);
     $badge['error'] = '';
     if ($newid === false) {
         $badge['error'] .= 'Add of person of badge for ' . $badge['fname'] . ' ' . $badge['lname'] . " failed.\n";
@@ -608,27 +713,35 @@ EOS;
     dbSafeCmd("UPDATE newperson SET transid=? WHERE id = ?;", 'ii', array($badge['transid'], $badge['newperid']));
 
     $badgeQ = <<<EOS
-INSERT INTO reg(conid, newperid, create_trans, price, status, memID)
-VALUES(?, ?, ?, ?, ?, ?);
+INSERT INTO reg(conid, newperid, create_trans, price, status, memId, mldId)
+VALUES(?, ?, ?, ?, ?, ?, ?);
 EOS;
-    $badgeId = dbSafeInsert($badgeQ,  'iiidsi', array(
-            $conid,
-            $badge['newperid'],
-            $transid,
-            $badge['price'],
-            $badge['price'] > 0 ? 'unpaid' : 'paid',
-            $badge['memId'])
+
+    // now loop over the list of badges for this person based on the Mlist.
+    foreach ($Mlist as $memId => $mFields) {
+        $badge['label'] = $mFields['label'];
+        $badge['glNum'] = $mFields['glNum'];
+        $badgeId = dbSafeInsert($badgeQ, 'iiidsii', array (
+                $conid,
+                $badge['newperid'],
+                $transid,
+                $mFields['price'],
+                $mFields['price'] > 0 ? 'unpaid' : 'paid',
+                $mFields['id'],
+                $mFields['mdId'])
         );
 
-    if ($badgeId === false) {
-        $badge['error'] .= 'Add of registration for ' . $badge['fname'] . ' ' . $badge['lname'] . " failed.\n";
-    }
-    $badge['badgeId'] = $badgeId;
-    if ($badge['error'] == '') {
-        $badge['status'] = 'Badge Created: ' . $badge['fname'] . ' ' . $badge['lname'] . "<br/>\n";
+        if ($badgeId === false) {
+            $badge['error'] .= 'Add of registration for ' . $badge['fname'] . ' ' . $badge['lname'] . " failed.\n";
+        }
+        $badge['badgeId'] = $badgeId;
+        if ($badge['error'] == '') {
+            $badge['status'] = 'Badge Created: ' . $badge['fname'] . ' ' . $badge['lname'] . "<br/>\n";
+        }
+        $badges[] = $badge;
     }
 
-    return $badge;
+    return $badges;
 }
 
 // cleanup up on a credit card failure (order or payment)

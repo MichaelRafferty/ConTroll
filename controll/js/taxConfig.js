@@ -17,8 +17,8 @@ class taxConfig {
     #taxField = null;
     #taxLabel = null;
     #taxRate = null;
+    #taxType = null;
     #taxGLNum = null;
-    #taxGLLabel = null;
     #taxItemsDiv = null;
     #taxActive = null;
     #taxItemsTable = null;
@@ -31,6 +31,7 @@ class taxConfig {
     // constants
     #taxFields = ['tax1', 'tax2', 'tax3', 'tax4', 'tax5'];
     #enumYN = ['Y', 'N'];
+    #enumEI = {'E': 'Excl', 'I': 'Incl'};
 
     constructor(conid, debug) {
         this.#debug = debug;
@@ -44,10 +45,10 @@ class taxConfig {
             this.#taxTitle = document.getElementById('tax-title');
             this.#taxHeading = document.getElementById('tax-heading');
             this.#taxRate = document.getElementById('taxRate');
+            this.#taxType = document.getElementById('taxType');
             this.#taxLabel = document.getElementById('taxLabel');
             this.#taxActive = document.getElementById('taxActive');
             this.#taxGLNum = document.getElementById('taxGLNum');
-            this.#taxGLLabel = document.getElementById('taxGLLabel');
             this.#taxItemsDiv = document.getElementById('taxItemsDiv');
             this.#taxSaveRowBtn = document.getElementById('tax-saveRow-btn');
         }
@@ -96,10 +97,18 @@ class taxConfig {
                 {title: "Con Id", field: "conid", headerSort:false },
                 {title: "taxField", field: "taxField", headerSort:false , },
                 {title: "Receipt Label", field: "label", width: 300, editor: 'input', editorParams: { elementAttributes: { maxlength: 64 }}, headerSort:false },
-                {title: "Tax Rate (%)", field: "rate", editor: 'number', editorParams: { min: 0, max: 99 }, headerSort:false, },
+                {title: "Tax Rate (%)", field: "rate", editor: 'number', editorParams: { min: 0, max: 99 }, headerSort:false, hozAlign: "right", },
+                {title: "Tax Type", field: "taxType", editor: 'list', headerWordWrap: true, editorParams: { values: this.#enumEI, },
+                    headerSort:false, headerFilter: true, headerFilterParams: { values: this.#enumEI, },
+                    formatter: 'lookup', formatterParams: this.#enumEI, width: 70,
+                },
                 {title: "Taxable Overrides", field: "taxItemsDisplay", headerSort:false, width: 300, formatter: 'textarea', },
-                {title: "GL Num", field: "glNum", headerSort: false, editor: "input", editorParams: {maxlength: "16"}, width: 120, },
-                {title: "GL Label", field: "glLabel", headerSort: false, editor: "input", editorParams: {maxlength: "64"}, width: 300, },
+                {
+                    title: "GL Num/Label", field: "glNum", width: 380, headerWordWrap: true,
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                    formatter: "lookup", formatterParams: glEditorList,
+                    headerFilter: true, headerFilterParams: {values: glEditorList},
+                },
                 {title: "Last Update", field: "lastUpdate", headerSort:false, },
                 {title: "Updated By", field: "updatedBy", headerSort:false , },
                 { field: "taxItems", visible: false, },
@@ -141,6 +150,7 @@ class taxConfig {
 
     editTax(row) {
         clear_message('tax_message_div');
+        clear_message();
         //console.log("editTax: " + row);
         let taxrow = this.#taxTable.getRow(row);
         this.#taxField = row;
@@ -149,9 +159,9 @@ class taxConfig {
         this.#taxHeading.innerHTML = this.#taxRowBeforeEdit.taxField + ' for ' + this.#taxRowBeforeEdit.conid;
         this.#taxLabel.value = this.#taxRowBeforeEdit.label == undefined ? '' : this.#taxRowBeforeEdit.label;
         this.#taxRate.value = this.#taxRowBeforeEdit.rate == undefined ? '0.00' : this.#taxRowBeforeEdit.rate;
+        this.#taxType.value = this.#taxRowBeforeEdit.taxType == undefined ? 'E' : this.#taxRowBeforeEdit.taxType;
         this.#taxActive.value = this.#taxRowBeforeEdit.active == undefined ? 'Y' : this.#taxRowBeforeEdit.active;
         this.#taxGLNum.value = this.#taxRowBeforeEdit.glNum == undefined ? '' : this.#taxRowBeforeEdit.glNum;
-        this.#taxGLLabel.value = this.#taxRowBeforeEdit.glLabel == undefined ? '' : this.#taxRowBeforeEdit.glLabel;
         //this.#taxItemsDiv.innerHTML = this.#taxRowBeforeEdit.taxItemsDisplay;
         // build the edit area for the taxable items
         let taxablesArray = this.#taxRowBeforeEdit.taxItems;
@@ -181,10 +191,10 @@ class taxConfig {
                 columns: [
                     {title: 'Item', field: "item", headerSort:false, visible: false, },
                     {title: "Label", field: "label", headerSort:false, minWidth: 410, },
-                    {title: "Taxable (editable)", headerWordWrap: true, field: "taxable", editor: 'list', editorParams: { values: ['-', 'Y', 'N'], },
-                        headerSort:false, hozAlign: "center", width: 100 },
                     {title: "Default Taxable", headerWordWrap: true, field: "defaultValue",
                         headerSort:false,  hozAlign: "center", width: 100, },
+                    {title: "Taxable (editable)", headerWordWrap: true, field: "taxable", editor: 'list', editorParams: { values: ['-', 'Y', 'N'], },
+                        headerSort:false, hozAlign: "center", width: 100 },
                 ],
             });
             this.#taxItemsTable.on("cellEdited", taxItemCellChanged);
@@ -193,8 +203,8 @@ class taxConfig {
         clearFieldChanged(this.#taxActive);
         clearFieldChanged(this.#taxLabel);
         clearFieldChanged(this.#taxRate);
+        clearFieldChanged(this.#taxType);
         clearFieldChanged(this.#taxGLNum);
-        clearFieldChanged(this.#taxGLLabel);
         this.#taxSaveRowBtn.disabled = true;
         this.#taxSaveRowBtn.innerHTML = "Save Changes";
         this.#taxEditModal.show();
@@ -221,8 +231,8 @@ class taxConfig {
         let active = this.#taxActive.value;
         let label = this.#taxLabel.value.trim();
         let rate = this.#taxRate.value;
+        let taxType = this.#taxType.value;
         let glNum = this.#taxGLNum.value.trim();
-        let glLabel = this.#taxGLLabel.value;
         let taxItemsData = this.#taxItemsTable.getData();
         let taxItems = {};
         for (let i = 0; i < taxItemsData.length; i++) {
@@ -259,10 +269,6 @@ class taxConfig {
             glNum = null;
         }
 
-        if (glLabel == '') {
-            glLabel = null;
-        }
-
         //console.log("oldItems: " + JSON.stringify(oldItems));
         //console.log("taxItems: " + JSON.stringify(taxItems));
 
@@ -272,12 +278,12 @@ class taxConfig {
             update.active = active;
         if (this.#taxRowBeforeEdit.label != label)
             update.label = label;
+        if (this.#taxRowBeforeEdit.taxType != rate)
+            update.taxType = taxType;
         if (this.#taxRowBeforeEdit.rate != rate)
             update.rate = rate;
         if (this.#taxRowBeforeEdit.glNum != glNum)
             update.glNum = glNum;
-        if (this.#taxRowBeforeEdit.glLabel != glLabel)
-            update.glLabel = glLabel;
 
         // now build the taxItems[] and taxItemsDisplay
         let newItems = [];

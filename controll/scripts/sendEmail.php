@@ -21,7 +21,7 @@ switch ($email_type) {
         $perm = 'exhibitor';
         break;
     default:
-        $perm = 'admin';
+        $perm = 'reg_admin';
 }
 $response = array ('post' => $_POST, 'get' => $_GET, 'perm' => $perm);
 $authToken = new authToken('script');
@@ -69,10 +69,32 @@ if ($email == null || $email == '') {
 
 $response['test'] = $test;
 $macroSubstitution = false;
-if ($email_type == 'invReminder' || $email_type == 'exhAttReminder')
+if ($perm == 'exhibitor') {
     loadCustomText('exhibitor', 'emails', 'production');
-else
+    // figure out portal type from the exhibitsRegionYear
+    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
+        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
+        $fromEmailQ = <<<EOS
+SELECT ownerEmail
+FROM exhibitsRegionYears
+WHERE conid = ? AND id = ?;
+EOS;
+        $fromEmailR = dbSafeQuery($fromEmailQ, 'ii', array($conid, $exhibitsRegionYearId));
+        if ($fromEmailR === false || $fromEmailR->num_rows != 1) {
+            $response['error'] = 'Unable to get from email for this region, seek assistance.';
+            ajaxSuccess($response);
+        }
+        $emailFrom = $fromEmailR->fetch_row()[0];
+        $fromEmailR->free();
+    } else {
+        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
+        ajaxSuccess($response);
+        exit();
+    }
+} else {
     loadCustomText('controll', 'emails', 'production');
+    $emailFrom = $con['regadminemail'];
+}
 
 switch ($email_type) {
 case 'expire':
@@ -82,8 +104,8 @@ case 'expire':
            DATE_FORMAT(min(m.enddate), '%Y-%m-%d') AS enddate 
     FROM reg r
     JOIN perinfo p ON p.id = r.perid
-    JOIN memLabel m ON m.id = r.memId
-    WHERE r.status = 'unpaid' AND r.conid >= ? AND DATEDIFF(m.enddate, now()) < 35 AND p.deceased != 'Y'
+    JOIN memLabel m ON m.id = r.memId AND r.mldId = m.mdId
+    WHERE r.status = 'unpaid' AND r.conid >= ? AND DATEDIFF(m.enddate, now()) < 35 AND p.deceased != 'Y' AND p.banned != 'Y'
     GROUP BY p.first_name, p.email_addr, p.id
 EOQ;
     $typestr = 'i';
@@ -99,7 +121,7 @@ case 'new':
     SELECT p.first_name, p.email_addr AS email, p.id
     FROM perinfo p
     LEFT OUTER JOIN reg r ON p.id = r.perid
-    WHERE r.status IS NULL AND DATEDIFF(now(), p.creation_date) <= ? AND p.deceased != 'Y'
+    WHERE r.status IS NULL AND DATEDIFF(now(), p.creation_date) <= ? AND p.deceased != 'Y' AND p.banned != 'Y'
     GROUP BY p.first_name, p.email_addr, p.id
 EOQ;
     $typestr = 'i';
@@ -116,7 +138,7 @@ SELECT DISTINCT P.email_addr AS email
 FROM reg R
 JOIN perinfo P ON (P.id=R.perid)
 JOIN memList M ON (R.memId = M.id)
-WHERE R.conid=? AND R.status='paid' AND P.email_addr LIKE '%@%' AND P.deceased != 'Y'
+WHERE R.conid=? AND R.status='paid' AND P.email_addr LIKE '%@%' AND P.deceased != 'Y' AND p.banned != 'Y'
 ORDER BY email;
 EOQ;
     $typestr = 'i';
@@ -136,7 +158,7 @@ SELECT DISTINCT p.email_addr AS email
 FROM perinfo p
 JOIN reg r ON (r.perid = p.id AND r.conid = ?)
 LEFT OUTER JOIN reg r2 ON (r2.perid = p.id and r2.conid = ?)
-WHERE p.email_addr LIKE '%@%' AND r.price > 0 AND r.status = 'paid' AND r2.perid IS NULL AND p.contact_ok='Y' AND p.deceased != 'Y'
+WHERE p.email_addr LIKE '%@%' AND r.price > 0 AND r.status = 'paid' AND r2.perid IS NULL AND p.contact_ok='Y' AND p.deceased != 'Y' AND p.banned != 'Y'
 ORDER BY email;
 EOQ;
     $typestr = 'ii';
@@ -189,7 +211,8 @@ FROM perinfo p
 LEFT OUTER JOIN reg r1 ON (r1.perid = p.id and r1.conid = ?)
 LEFT OUTER JOIN reg r2 ON (r2.perid = p.id and r2.conid = ?)
 LEFT OUTER JOIN reg r3 ON (r3.perid = p.id and r3.conid = ?)
-WHERE p.email_addr LIKE '%@%' AND p.contact_ok='Y' AND r1.id IS NULL AND (r2.id IS NOT NULL OR r3.id IS NOT NULL) AND p.deceased != 'Y'
+WHERE p.email_addr LIKE '%@%' AND p.contact_ok='Y' AND r1.id IS NULL AND (r2.id IS NOT NULL OR r3.id IS NOT NULL)
+    AND p.deceased != 'Y' AND p.banned != 'Y'
 GROUP BY p.email_addr
 )
 SELECT ?, uuid_v4s(), people.perid, ?, ?
@@ -214,7 +237,7 @@ WITH people AS (
     LEFT OUTER JOIN reg r2 ON (r2.perid = p.id and r2.conid = ?)
     LEFT OUTER JOIN reg r3 ON (r3.perid = p.id and r3.conid = ?)
     WHERE p.email_addr LIKE '%@%' AND p.contact_ok='Y' AND r1.id IS NULL AND py.id IS NULL
-    AND (r2.id IS NOT NULL OR r3.id IS NOT NULL) AND p.deceased != 'Y'
+    AND (r2.id IS NOT NULL OR r3.id IS NOT NULL) AND p.deceased != 'Y' AND p.banned != 'Y'
     GROUP BY p.email_addr
 )
 SELECT e.email, e.perid, p.first_name, p.last_name/*, k.guid */
@@ -241,11 +264,11 @@ SELECT Distinct P.email_addr AS email, P.first_name
 FROM reg R 
 JOIN regActions H ON (R.id=H.regid)
 JOIN transaction T ON (T.id=H.tid)
-JOIN memLabel M ON (M.id=R.memId)
+JOIN memLabel M ON (M.id=R.memId AND M.mdId = R.mldId)
 JOIN perinfo P ON (R.perid = P.id)
 WHERE R.conid=? AND (H.action = 'print') AND P.contact_ok='Y'
 AND M.shortname not like '%cancel%' AND M.shortname not like '%Child%' AND M.shortname not like '% In Tow%'
-AND P.email_addr LIKE '%@%' AND p.deceased != 'Y'
+AND P.email_addr LIKE '%@%' AND p.deceased != 'Y' AND p.banned != 'Y'
 ORDER BY P.email_addr;
 EOQ;
     $typestr = 'i';
@@ -261,13 +284,6 @@ case 'invReminder':
         $regionName = $_POST['regionName'];
     } else {
         $regionName = 'Art Show';
-    }
-    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
-        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
-    } else {
-        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
-        ajaxSuccess($response);
-        exit();
     }
     $emailQ = <<<EOQ
 WITH soldCount AS (
@@ -312,13 +328,6 @@ case 'exhAttReminder':
         $portalType = $_POST['portalType'];
     } else {
         $portalType = 'artist';
-    }
-    if (array_key_exists('exhibitsRegionYearId', $_POST)) {
-        $exhibitsRegionYearId = $_POST['exhibitsRegionYearId'];
-    } else {
-        $response['error'] = 'Invalid parameter for which region year is relevant, seek assistance.';
-        ajaxSuccess($response);
-        exit();
     }
     $emailQ = <<<EOQ
 WITH soldCount AS (
@@ -413,7 +422,7 @@ if ($test) {
 
 $response['emailText'] = $email_text;
 $response['emailHTML'] = $email_html;
-$response['emailFrom'] = $con['regadminemail'];
+$response['emailFrom'] = $emailFrom;
 $response['emailTo'] =  $email_array;
 $response['emailCC'] = null;
 $response['emailSubject'] = $con['label'] . ": $email_subject";

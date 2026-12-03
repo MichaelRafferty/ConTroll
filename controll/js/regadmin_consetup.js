@@ -1,7 +1,6 @@
 //import { TabulatorFull as Tabulator } from 'tabulator-tables';
 
 var activeConSetup = 'none';
-var editListMasterRow = null;
 var memListModalDirty = false;
 var tinyMCEInit = false;
 var currencyFmt = null;
@@ -13,6 +12,7 @@ class consetup {
     #bundlesEnabled = false;
     #contable = null;
     #memtable = null;
+    #datetable = null;
     #condate = null;
     #conyear = null;
     #conid = null;
@@ -26,12 +26,20 @@ class consetup {
     #conlist_redobtn = null;
     #conlist_div = null;
     #conlist_pane = null;
+    #daterange_dirty = false;
+    #daterange_savebtn = null;
+    #daterange_undobtn = null;
+    #daterange_redobtn = null;
+    #daterange_addrowbtn = null;
+    #daterange_div = null;
     #memlist_dirty = false;
     #memlist_savebtn = null;
     #memlist_undobtn = null;
     #memlist_redobtn = null;
     #memlist_addrowbtn = null;
     #memlist_div = null;
+    #memList = null;
+    #memListNewRowNumber = -99999;
     #message_div = null;
     #setup_type = null;
     #setup_title = null;
@@ -49,24 +57,39 @@ class consetup {
     #memListModal = null;
     #memListMasterRow = null;
     #editData = null;
+    #editDataCurrentRow = null;
+    #editDataCurrentMemId = null;
     #paginationDiv = null;
     // edit bundle items
+    #editMemListBundleContainsRow = null;
     #memListBundleContains = null;
     #memListBundleTable = null;
     #memListPrice = null;
     #selValues = null;
     #editMemListBundleDiv = null;
     #nonBundleList = [];
-    #containsField = null;
     #rowStartDate = '';
     #rowEndDate = '';
     #locale = 'en-us';
     #currencyFmt = null;
     #memListPagination = false;
     #memTablePagination = false;
+    // memListDates items
+    #memListDates = null;
+    #nicknameSelectOptions = null;
+    #nickNameData = null;
+    #nickNameDataIdx = null;
+    #deleteIcon = String.fromCodePoint(parseInt("1F5D1", 16));
+    #deletedIcon = '<span style="color:red;"><b>Del</b></span>';
 
     // constants
     #enumYN = ['Y', 'N'];
+    #validateFields = [
+        { field: 'memListCategorySelect', message: "Category is required" },
+        { field: 'memListTypeSelect', message: "Type is required" },
+        { field: 'memListAgeSelect', message: "Age is required" },
+        { field: 'editMemListLabel', message: "Label is required, must be less than 64 characters, and cannot be new-row", len: 64, not: "new-row" },
+    ];
 
     constructor(setup_type) {
         this.#debug = Number(config.debug);
@@ -99,11 +122,13 @@ class consetup {
             this.#memListModal = new bootstrap.Modal(id, {focus: true, backdrop: 'static'});
         }
         this.#memListBundleContains = document.getElementById('editMemListBundleContains');
+        this.#editMemListBundleContainsRow = document.getElementById('editMemListBundleContainsRow');
         this.#memListPrice = document.getElementById('editMemListPrice');
         this.#editMemListBundleDiv = document.getElementById('editMemListBundleDiv');
         if (this.#editMemListBundleDiv)
             this.#editMemListBundleDiv.hidden = true;
-        $('div[name="TScontains"]').hide();
+        if (this.#editMemListBundleContainsRow)
+            this.#editMemListBundleContainsRow.hidden = true;
     };
 
     // set undo / redo status for conlist (convention data)
@@ -124,6 +149,24 @@ class consetup {
         this.checkConlistUndoRedo();
     };
 
+    // set undo / redo status for date ranges)
+    checkDateRangeUndoRedo() {
+        let undosize = this.#datetable.getHistoryUndoSize();
+        this.#daterange_undobtn.disabled = undosize <= 0;
+        this.#daterange_redobtn.disabled = this.#datetable.getHistoryRedoSize() <= 0;
+        return undosize;
+    }
+
+    daterange_dataChanged(data) {
+        //data - the updated table data
+        if (!this.#daterange_dirty) {
+            this.#daterange_savebtn.innerHTML = "Save Changes*";
+            this.#daterange_savebtn.disabled = false;
+            this.#daterange_dirty = true;
+        }
+        this.checkDateRangeUndoRedo();
+    };
+
     // set undo / redo status for memlist (membership type data)
     checkMemlistUndoRedo() {
         let undosize = this.#memtable.getHistoryUndoSize();
@@ -140,42 +183,6 @@ class consetup {
             this.#memlist_dirty = true;
         }
         this.checkMemlistUndoRedo();
-    };
-
-    defaultNewRowValues(row, except) {
-        this.#editData.push({id: 'new' + row });
-        document.getElementById('EMLTS' + row + '_ID').innerHTML = this.#editData[row].id;
-        this.#editData[row].conid = this.#conid;
-        if (document.getElementById('EMLTS' + row + '_Sort').value == '') {
-            this.#editData[row].sort_order = this.#editData[row - 1].sort_order + 1;
-            document.getElementById('EMLTS' + row + '_Sort').value = this.#editData[row].sort_order;
-        } else {
-            this.#editData[row].sort_order = document.getElementById('EMLTS' + row + '_Sort').value;
-        }
-        this.#editData[row].memCategory = document.getElementById('memListCategorySelect').value;
-        this.#editData[row].memAge = document.getElementById('memListAgeSelect').value;
-        this.#editData[row].memType = document.getElementById('memListTypeSelect').value;
-        this.#editData[row].shortname = document.getElementById('editMemListLabel').value;
-        this.#editData[row].notes = document.getElementById('editMemListNotes').value;
-        this.#editData[row].uses = 0;
-    }
-
-    setEditDataPrice(row, value) {
-        if (this.#editData.length <= row)
-            this.defaultNewRowValues(row, 'price');
-        this.#editData[row].price = value;
-    }
-
-    setEditDataStartDate(row, value) {
-        if (this.#editData.length <= row)
-            this.defaultNewRowValues(row, 'startdate');
-        this.#editData[row].startdate = value;
-    }
-
-    setEditDataEndDate(row, value) {
-        if (this.#editData.length <= row)
-            this.defaultNewRowValues(row, 'enddate');
-        this.#editData[row].enddate = value;
     }
 
     draw(year, data, textStatus, jhXHR) {
@@ -210,21 +217,67 @@ class consetup {
 
         this.#ageListSame = this.#yaAgeListOptions == null || this.#ageListOptions == this.#yaAgeListOptions || this.#yaAgeListOptions == '';
 
-        let html = '<h5><strong>' + this.#setup_title + ` Convention Data:</strong></h5>
-<div id="` + this.#setup_type + `-conlist"></div>
-<div id="conlist-buttons">  
-    <button id="` + this.#setup_type + `conlist-undo" type="button" class="btn btn-secondary btn-sm" onclick="` + this.#setup_type + `.undoConlist(); return false;" disabled>Undo</button>
-    <button id="` + this.#setup_type + `conlist-redo" type="button" class="btn btn-secondary btn-sm" onclick="` + this.#setup_type + `.redoConlist(); return false;" disabled>Redo</button>
-    <button id="` + this.#setup_type + `conlist-save" type="button" class="btn btn-primary btn-sm"  onclick="` + this.#setup_type + `.saveConlist(); return false;" disabled>Save Changes</button>
-</div>
-<div class="row mt-3">
-    <div class="col-sm-6">
-        <h5><strong>` + this.#setup_title + ` Membership Types:</strong></h5>
+        let html = `
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-sm-5"><h5><strong>` + this.#setup_title + ` Convention Data:</strong></h5></div>
+        <div class="col-sm-1"></div>
+        <div class="col-sm-6"><h5><strong>` + this.#setup_title + ` Convention Price Break Date Ranges:</strong></h5></div>
     </div>
-   <div class="col-sm-6 text-end">
-       <strong><a href="markdown.php?mdf=md/DateFiltering.md" target="_new">How to filter on Start or End Date</a></strong>
-   </div>
-</div>
+    <div class="row">
+        <div class="col-sm-5">
+            <div class="container-fluid p-0 m-0">
+                <div class="row">
+                    <div class="col-sm-12 p-0 ms-3" id="` + this.#setup_type + `-conlist"></div>
+                </div>
+                <div class="row pt-2">
+                    <div class="col-sm-12">
+                        <div id="conlist-buttons">  
+                            <button id="` + this.#setup_type + `conlist-undo" type="button" class="btn btn-secondary btn-sm" 
+                                onclick="` + this.#setup_type + `.undoConlist(); return false;" disabled>Undo</button>
+                            <button id="` + this.#setup_type + `conlist-redo" type="button" class="btn btn-secondary btn-sm"
+                                onclick="` + this.#setup_type + `.redoConlist(); return false;" disabled>Redo</button>
+                            <button id="` + this.#setup_type + `conlist-save" type="button" class="btn btn-primary btn-sm"
+                                onclick="` + this.#setup_type + `.saveConlist(); return false;" disabled>Save Changes</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-1"></div>
+         <div class="col-sm-5">
+            <div class="container-fluid p-0 m-0">
+                <div class="row">
+                    <div class="col-sm-12 p-0 ms-3" id="` + this.#setup_type + `-daterange"></div>
+                </div>
+                <div class="row pt-2">
+                    <div class="col-sm-12">
+                        <div id="conlist-buttons">  
+                            <button id="` + this.#setup_type + `daterange-undo" type="button" class="btn btn-secondary btn-sm" 
+                                onclick="` + this.#setup_type + `.undoDateRange(); return false;" disabled>Undo</button>
+                            <button id="` + this.#setup_type + `daterange-redo" type="button" class="btn btn-secondary btn-sm"
+                                onclick="` + this.#setup_type + `.redoDateRange(); return false;" disabled>Redo</button>
+                            <button id="` + this.#setup_type + `daterange-addrow" type="button" class="btn btn-secondary btn-sm"
+                                onclick="` + this.#setup_type + `.addrowDateRange(); return false;">Add New</button>
+                            <button id="` + this.#setup_type + `daterange-save" type="button" class="btn btn-primary btn-sm"
+                                onclick="` + this.#setup_type + `.saveDateRange(); return false;" disabled>Save Changes</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-sm-6" id="` + this.#setup_type + `-daterange"></div>
+    </div>
+
+    <div class="row mt-3">
+        <div class="col-sm-6">
+            <h5><strong>` + this.#setup_title + ` Membership Types:</strong></h5>
+        </div>
+       <div class="col-sm-5 text-end">
+           <strong><a href="markdown.php?mdf=md/DateFiltering.md" target="_blank">How to filter on the Price Break column</a></strong>
+       </div>
+    </div>
 `;
         if (!this.#ageListSame) {
             html += `
@@ -259,6 +312,11 @@ class consetup {
         this.#conlist_undobtn = document.getElementById(this.#setup_type + 'conlist-undo');
         this.#conlist_redobtn = document.getElementById(this.#setup_type + 'conlist-redo');
         this.#conlist_div = document.getElementById(this.#setup_type + '-conlist');
+        this.#daterange_savebtn = document.getElementById(this.#setup_type + 'daterange-save');
+        this.#daterange_undobtn = document.getElementById(this.#setup_type + 'daterange-undo');
+        this.#daterange_redobtn = document.getElementById(this.#setup_type + 'daterange-redo');
+        this.#daterange_addrowbtn = document.getElementById(this.#setup_type + 'daterange-addrow')
+        this.#daterange_div = document.getElementById(this.#setup_type + '-daterange');
         this.#memlist_div = document.getElementById(this.#setup_type + '-memlist');
         this.#memlist_savebtn = document.getElementById(this.#setup_type + 'memlist-save');
         this.#memlist_undobtn = document.getElementById(this.#setup_type + 'memlist-undo');
@@ -266,6 +324,7 @@ class consetup {
         this.#memlist_addrowbtn = document.getElementById(this.#setup_type + 'memlist-addrow')
 
         this.draw_conlist(year, data, textStatus, jhXHR);
+        this.draw_daterange(year, data, textStatus, jhXHR);
         this.draw_memlist(year, data, textStatus, jhXHR);
     };
 
@@ -291,7 +350,7 @@ class consetup {
                 maxHeight: "400px",
                 history: true,
                 data: [data['conlist']],
-                layout: "fitDataTable",
+                layout: "fitColumns",
                 columns: [
                     {title: "ID", field: "id", width: 50, headerSort: false},
                     {
@@ -307,13 +366,13 @@ class consetup {
                         title: "Label",
                         field: "label",
                         headerSort: false,
-                        width: 350,
+                        widthGrow: 3,
                         editor: "input",
                         editorParams: {elementAttributes: {maxlength: "40"}},
                         validator: "required"
                     },
-                    {title: "Start Date", field: "startdate", width: 100, headerSort: false, editor: "date", validator: "required"},
-                    {title: "End Date", field: "enddate", width: 100, headerSort: false, editor: "date", validator: "required"},
+                    {title: "Start Date", field: "startdate", widthGrow: 1, headerSort: false, editor: "date", validator: "required"},
+                    {title: "End Date", field: "enddate", widthGrow: 1, headerSort: false, editor: "date", validator: "required"},
                     {field: "to_delete", visible: false,}
                 ],
             });
@@ -327,21 +386,76 @@ class consetup {
         }
     };
 
+    draw_daterange(year, data, textStatus, jhXHR) {
+        let _this = this;
+        this.#daterange_dirty = false;
+
+        if (this.#datetable != null) {
+            // just replace the data
+            this.#datetable.replaceData(data['dateRanges']);
+            this.#daterange_dirty = false;
+        } else {
+            this.#datetable = new Tabulator('#' + this.#setup_type + '-daterange', {
+                maxHeight: "400px",
+                history: true,
+                movableRows: true,
+                data: data['dateRanges'],
+                layout: "fitColumns",
+                columns: [
+                    {rowHandle: true, formatter: "handle", frozen: true, width: 30, minWidth: 30, maxWidth: 30, headerSort: false},
+                    {
+                        title: "Del", field: "uses", formatter: deleteicon, hozAlign: "center", headerSort: false,
+                        cellClick: function (e, cell) {
+                            deleterow(e, cell.getRow());
+                        }
+                    },
+                    {title: "ID", field: "id", width: 50, headerSort: false, visible: false},
+                    {field: "dateRangeKey", visible: false,},
+                    {
+                        title: "Nick Name", field: "nickName", headerSort: true, headerWordWrap: true,
+                        width: 250, editor: "input", editorParams: {elementAttributes: {maxlength: "16"}},
+                    },
+                    {
+                        title: "Start Date", field: "startdate", widthGrow: 3, editor: "datetime", validator: "required",
+                        headerFilter: "input", headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'startdate'},
+                    },
+                    {
+                        title: "End Date", field: "enddate", widthGrow: 3, editor: "datetime", validator: "required",
+                        headerFilter: "input", headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'enddate'},
+                    },
+                    {field: "to_delete", visible: false,}
+                ],
+            });
+
+            if (this.#datetable) {
+                this.#datetable.on("dataChanged", function (data) {
+                    _this.daterange_dataChanged(data);
+                });
+                this.#datetable.on("cellEdited", cellChanged);
+            }
+        }
+    };
+
     draw_memlist(year, data, textStatus, jhXHR) {
         let _this = this;
 
+        if (data.hasOwnProperty('memListDates'))
+            this.#memListDates = data['memListDates'];
+        else
+            this.#memListDates = [];
+
         if (this.#memtable == null) {
             // build the select lists
-            this.#catListSelect = "<select name='memListCategorySelect' id='memListCategorySelect' onchange='memListModalDirty = true;'>";
+            this.#catListSelect = "<select name='memListCategorySelect' id='memListCategorySelect' onchange='memListModalMarkDirty(true);'>";
             for (let index = 0; index < this.#catListData.length; index++) {
                 let cat = this.#catListData[index];
                 this.#catListSelect += "\n<option value='" + cat + "'>" + cat + "</option>";
             }
-            this.#ageListSelect = "<select name='memListAgeSelect' id='memListAgeSelect' onchange='memListModalDirty = true;'>\n" +
+            this.#ageListSelect = "<select name='memListAgeSelect' id='memListAgeSelect' onchange='memListModalMarkDirty(true);'>\n" +
                 this.#ageListOptions + "\n</select>";
-            this.#yaAgeListSelect = "<select name='memListAgeSelect' id='memListAgeSelect' onchange='memListModalDirty = true;'>\n" +
+            this.#yaAgeListSelect = "<select name='memListAgeSelect' id='memListAgeSelect' onchange='memListModalMarkDirty(true);'>\n" +
                 this.#yaAgeListOptions + "\n</select>";
-            this.#typeListSelect = "<select name='memListTypeSelect' id='memListTypeSelect' onchange='memListModalDirty = true;'>";
+            this.#typeListSelect = "<select name='memListTypeSelect' id='memListTypeSelect' onchange='memListModalMarkDirty(true);'>";
             for (let index = 0; index < this.#typeListData.length; index++) {
                 let type = this.#typeListData[index];
                 this.#typeListSelect += "\n<option value='" + type + "'>" + type + "</option>";
@@ -355,7 +469,6 @@ class consetup {
         if (data['memlist'] == null) {
             show_message("Nothing defined yet", 'warn')
             data['memlist'] = [];
-        } else {
         }
         if (this.#memtable != null) {
             // just replace the data
@@ -376,7 +489,10 @@ class consetup {
                     }
                 },
                 {title: "Edit", formatter: this.editbutton, formatterParams: {year: year}, hozAlign: "left", headerSort: false},
-                {title: "Sort", field: "sort_order", headerSort: true, sorter: "number"},
+                {
+                    title: "Sort", field: "sort_order", width: 75, headerSort: true, headerHozAlign: "right", hozAlign: "right",
+                    sorter: "number",  editor: "number",
+                },
                 {
                     title: "ID", field: "id", width: 70, headerSort: true, headerHozAlign: "right", hozAlign: "right",
                     headerFilter: "input", headerFilterFunc: numberHeaderFilter,
@@ -385,22 +501,22 @@ class consetup {
                 {title: "Con ID", field: "conid", width: 70, headerWordWrap: true, headerFilter: true, headerHozAlign: "right", hozAlign: "right",},
                 {
                     title: "Category", field: "memCategory",
-                    editor: "list", editorParams: {values: data['memCats'],},
+                    editor: "list", editorParams: {values: data['memCats'], autocomplete: true, },
                     headerFilter: true, headerFilterParams: {values: data['memCats']}
                 },
                 {
                     title: "Type", field: "memType",
-                    editor: "list", editorParams: {values: data['memTypes'],},
+                    editor: "list", editorParams: {values: data['memTypes'], autocomplete: true, },
                     headerFilter: true,
                     headerFilterParams: {values: data['memTypes'],}
                 },
                 {
                     title: "Age", field: "memAge",
-                    editor: (this.#ageListSame ? "list" : ageListEditor), editorParams: {values: data['ageTypes'],},
+                    editor: (this.#ageListSame ? "list" : ageListEditor), editorParams: {values: data['ageTypes'], autocomplete: true, },
                     headerFilter: (this.#ageListSame ? true : "input"), headerFilterParams: {values: data['ageTypes'],},
                 },
                 {
-                    title: "Label", field: "shortname", width: 200,
+                    title: "Label", field: "shortname", width: 180,
                     tooltip: function (e, cell, onRendered) {
                         return cell.getRow().getCell("label").getValue();
                     },
@@ -409,24 +525,17 @@ class consetup {
                 },
                 {title: "Label", field: "label", visible: false},
                 {
-                    title: "Price", field: "price", hozAlign: "right", editor: "input", validator: ["required", this.#priceregexp],
-                    formatter: localeMoney, headerFilter: "input", headerFilterFunc: numberHeaderFilter,
-                },
-                {
-                    title: "Start Date", field: "startdate", width: 170, editor: "datetime", validator: "required",
-                    headerFilter: "input", headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'startdate'},
-                },
-                {
-                    title: "End Date", field: "enddate", width: 170, editor: "datetime", validator: "required",
-                    headerFilter: "input", headerFilterFunc: dateStringHeaderFilter, headerFilterFuncParams: {field: 'enddate'},
+                    title: "Price Breaks, see<br/>'How to filter' above", field: "priceRanges", width: 300, formatter: "html",
+                    headerFilter: "input", headerFilterFunc: priceListHeaderFilter, headerFilterFuncParams: {field: 'priceRanges'},
+
                 },
                 {
                     title: "At", field: "atcon", editor: "list", editorParams: {values: this.#enumYN,},
-                    headerFilter: true, headerFilterParams: {values: this.#enumYN,}
+                    headerSort: false, headerFilter: true, headerFilterParams: {values: this.#enumYN,}
                 },
                 {
                     title: "On", field: "online", editor: "list", editorParams: {values: this.#enumYN,},
-                    headerFilter: true, headerFilterParams: {values: this.#enumYN,}
+                    headerSort: false, headerFilter: true, headerFilterParams: {values: this.#enumYN,}
                 },
                 {
                     title: "Notes", field: "notes", width: 200,
@@ -434,7 +543,7 @@ class consetup {
                     headerFilter: true, formatter: "textarea",
                 },
                 {
-                    title: "Cart Desc", field: "cartDesc", width: 300,
+                    title: "Cart Desc", field: "cartDesc", width: 250,
                     headerFilter: true, formatter: "html",
                 },
                 {
@@ -442,26 +551,13 @@ class consetup {
                     editor: "input", editorParams: {elementAttributes: {maxlength: "16"}}, headerFilter: true,
                 },
                 {
-                    title: "Report Grouping", field: "rptGrouping", width: 200, headerWordWrap: true,
+                    title: "Report Grouping", field: "rptGrouping", width: 140, headerWordWrap: true,
                     editor: "input", editorParams: {elementAttributes: {maxlength: "128"}}, headerFilter: true,
-                }
+                },
+                {field: "to_delete", visible: false,}, {field: "catBadgeLabel", visible: false,}
             ];
 
-            if (config.useGL == 1) {
-                columns.push({
-                        title: "GL Num", field: "glNum", width: 120, headerWordWrap: true,
-                        editor: "input", editorParams: {elementAttributes: {maxlength: "16"}}, headerFilter: true
-                    },
-                    {
-                        title: "GL Label", field: "glLabel", width: 200, headerWordWrap: true,
-                        editor: "input", editorParams: {elementAttributes: {maxlength: "64"}},
-                        headerFilter: true, formatter: "textarea",
-                    });
-            } else {
-                columns.push({field: "glNum", visible: false,}, {field: "glLabel", visible: false,});
-            }
-            columns.push({field: "to_delete", visible: false,}, {field: "catBadgeLabel", visible: false,});
-
+            this.#memList = data['memlist'];
             this.#memtable = new Tabulator('#' + this.#setup_type + '-memlist', {
                 history: true,
                 movableRows: true,
@@ -484,10 +580,14 @@ class consetup {
             this.#memtable.on("rowMoved", function (row) {
                 _this.memlist_rowMoved(row)
             });
-            this.#memtable.on("cellEdited", cellChanged);
+            this.#memtable.on("cellEdited", memListCellChanged);
             this.#memlist_dirty = false;
         }
     };
+
+    memListCellChanged(cell) {
+        setCellChanged(cell);
+    }
 
     ageListEditor(cell, onRendered, success, cancel, editorParams){
         //cell - the cell component for the editable cell
@@ -546,40 +646,34 @@ class consetup {
             ' onclick="' + year + '.editSeries(' + index + ');">Edit</button>';
     }
 
+    // build the edit price break series modal and display it
     editSeries(index) {
+        clear_message('result_message_editMemList');
         let row = this.#memtable.getRow(index);
-        let rowData = row.getData();
-        let listData = this.#memtable.getData();
-        this.#editData = [];
-
-        // build an array of all of the rows in this series
-        for (let index = 0; index < listData.length; index++) {
-            let matchRow = listData[index];
-
-            if (matchRow.conid != rowData.conid || matchRow.memCategory != rowData.memCategory || matchRow.memType != rowData.memType ||
-                matchRow.memAge != rowData.memAge || matchRow.shortname != rowData.shortname)
-                continue; // not one of the series
-
-            if (matchRow.id == rowData.id) {
-                editListMasterRow = this.#editData.length;
-                }
-            this.#editData.push(matchRow);
-        }
+        this.#editDataCurrentRow = row.getData();
+        this.#editDataCurrentMemId = this.#editDataCurrentRow.id;
+        if (this.#memListDates.hasOwnProperty(this.#editDataCurrentMemId))
+            this.#editData = this.#memListDates[this.#editDataCurrentMemId];
+        else
+            this.#editData = [];
+        document.getElementById('createSeriesBtn').hidden = this.#editData.length > 0;
 
         // populate the form with the master row (the one with the edit select
-        let seriesName = rowData.conid + '/' + rowData.memCategory + '/' + rowData.memType + '/' + rowData.memAge + '/' + rowData.shortname;
-        document.getElementById('editMemListTitle').innerHTML = 'Edit Memlist Series - ' + rowData.id + ': ' + seriesName;
+        let seriesName = this.#editDataCurrentRow.conid + '/' + this.#editDataCurrentRow.memCategory + '/' +
+            this.#editDataCurrentRow.memType + '/' + this.#editDataCurrentRow.memAge + '/' + this.#editDataCurrentRow.shortname;
+        document.getElementById('editMemListTitle').innerHTML = 'Edit Memlist Series - ' + this.#editDataCurrentRow.id + ': ' + seriesName;
         document.getElementById('editMemListName').innerHTML = seriesName;
-        document.getElementById('editMemListID').innerHTML = rowData.id;
-        document.getElementById('editMemListConID').innerHTML = rowData.conid;
-        document.getElementById('editMemListAge').innerHTML = rowData.conid == this.#conid ? this.#ageListSelect : this.#yaAgeListSelect;
-        this.#memListMasterRow= rowData.id;
-        memListModalDirty = false;
+        document.getElementById('editMemListID').innerHTML = this.#editDataCurrentRow.id;
+        document.getElementById('editMemListConID').innerHTML = this.#editDataCurrentRow.conid;
+        document.getElementById('editMemListAge').innerHTML =
+            this.#editDataCurrentRow.conid == this.#conid ? this.#ageListSelect : this.#yaAgeListSelect;
+        this.#memListMasterRow= this.#editDataCurrentRow.id;
+        this.memListModalMarkDirty(false, true);
         this.#memListModal.show();
 
         let bundle = false;
-        let label = rowData.shortname;
-        let notes = rowData.notes;
+        let label = this.#editDataCurrentRow.shortname;
+        let notes = this.#editDataCurrentRow.notes;
         let bundleList = '';
         if (this.#memListBundleContains && label != undefined) {
             let bundlePrefix = label.substring(0, 8);
@@ -593,38 +687,31 @@ class consetup {
             if (sep > 0) {
                 bundleList = notes.substring(0, sep);
                 notes = notes.substring(sep + 1);
+                if (notes.substring(0, 1) == '\n')
+                    notes = notes.substring(1);
             }
         }
 
-        document.getElementById('memListCategorySelect').value = rowData.memCategory;
-        document.getElementById('memListAgeSelect').value = rowData.memAge;
-        document.getElementById('memListTypeSelect').value = rowData.memType;
-        document.getElementById('editMemListAtcon').value = rowData.atcon;
-        document.getElementById('editMemListOnline').value = rowData.online;
+        document.getElementById('editMemListSortOrder').value = this.#editDataCurrentRow.sort_order;
+        document.getElementById('memListCategorySelect').value = this.#editDataCurrentRow.memCategory;
+        document.getElementById('memListAgeSelect').value = this.#editDataCurrentRow.memAge;
+        document.getElementById('memListTypeSelect').value = this.#editDataCurrentRow.memType;
+        document.getElementById('editMemListOnline').value = this.#editDataCurrentRow.online;
         document.getElementById('editMemListLabel').value = label;
-        document.getElementById('editMemListPrice').value = rowData.price;
-        document.getElementById('editMemListStart').value = rowData.startdate;
-        document.getElementById('editMemListEnd').value = rowData.enddate;
-
         document.getElementById('editMemListNotes').value = notes;
-        let cartDesc = rowData.cartDesc == null ? '' : rowData.cartDesc;
+        let cartDesc = this.#editDataCurrentRow.cartDesc == null ? '' : this.#editDataCurrentRow.cartDesc;
         document.getElementById('editMemListCartDesc').innerHTML = cartDesc.trim();
-        document.getElementById('editMemListRptGrouping').value = rowData.rptGrouping;
-        document.getElementById('editMemListGLNum').value = rowData.glNum;
-        document.getElementById('editMemListGLLabel').value = rowData.glLabel;
-        document.getElementById('catBadgeLabel').innerHTML = rowData.catBadgeLabel;
-        document.getElementById('editMemListBadgeLabel').value = rowData.badgeLabel;
+        document.getElementById('editMemListRptGrouping').value = this.#editDataCurrentRow.rptGrouping;
+        document.getElementById('catBadgeLabel').innerHTML = this.#editDataCurrentRow.catBadgeLabel;
+        document.getElementById('editMemListBadgeLabel').value = this.#editDataCurrentRow.badgeLabel;
 
         if (this.#memListBundleContains) {
             this.#memListBundleContains.value = bundleList;
             document.getElementById('editMemListBundle').value = bundle ? 'Y' : 'N';
-            if (bundle)
-                $('div[name="TScontains"]').show();
-            else
-                $('div[name="TScontains"]').hide();
+            if (this.#editMemListBundleContainsRow) {
+                this.#editMemListBundleContainsRow.hidden = !bundle;
+            }
         }
-
-        this.reSortTimeSeries(false);
 
         // set up to edit the cart description
         if (tinyMCEInit) {
@@ -654,10 +741,138 @@ class consetup {
                 link_default_target: '_blank',
                 content_style: 'body {font - family:Helvetica,Arial,sans-serif; font-size:14px }',
                 placeholder: 'Edit the cart item description here...',
-                auto_focus: 'editMemListCartDesc'
+                auto_focus: 'editMemListCartDesc',
+                setup: function(ed) {
+                    ed.on('change', function(e) {
+                        memListModalMarkDirty(true);
+                    });
+                }
             });
             tinyMCEInit = true;
         }
+
+        // build the select list for the time series (do it every time because they could have edited it before here
+        this.#nicknameSelectOptions = '<option value="">Custom</option>\n';
+        if (this.#datetable != null) {
+            this.#nickNameData = this.#datetable.getData();
+            this.#nickNameDataIdx = {};
+            for (let index = 0; index < this.#nickNameData.length; index++) {
+                let nickName = this.#nickNameData[index].nickName;
+                this.#nickNameDataIdx[nickName] = this.#nickNameData[index];
+                this.#nicknameSelectOptions += '<option value="' + nickName + '">' + nickName + '</option>\n';
+            }
+        }
+        // now fill in the time series from the data
+        for (let index = 0; index < this.#editData.length; index++) {
+            let row = this.#editData[index];
+            document.getElementById('EMLTS' + index + '_ID').innerHTML = row.id;
+            let uses = row.uses;
+            if (uses == 0) {
+                uses = row.to_delete == 1 ? this.#deletedIcon : this.#deleteIcon;
+            }
+            document.getElementById('EMLTS' + index + '_USES').innerHTML = uses;
+            document.getElementById('EMLTS' + index + '_NickNameSel').innerHTML = "<select id='EMLTS" + index + "_NickName' " +
+                "onchange='nickNameChanged(" + index + ")'>\n" + this.#nicknameSelectOptions + "</select>\n";
+            document.getElementById('EMLTS' + index + '_NickName').value = row.nickName == null ? '' : row.nickName;
+            document.getElementById('EMLTS' + index + '_to_delete').value = row.to_delete;
+            document.getElementById('EMLTS' + index + '_Price').value = row.price;
+            document.getElementById('EMLTS' + index + '_Start').value = row.startdate;
+            document.getElementById('EMLTS' + index + '_End').value = row.enddate;
+            if (config.useGL == 1) {
+                document.getElementById('EMLTS' + index + '_glNum').value = row.glNum == null ? '' : row.glNum;
+            }
+        }
+
+        // clear the remaining bottom rows
+        for (let index = this.#editData.length; index < 10; index++) {
+            document.getElementById('EMLTS' + index + '_ID').innerHTML = '';
+            document.getElementById('EMLTS' + index + '_USES').innerHTML = '';
+            document.getElementById('EMLTS' + index + '_NickNameSel').innerHTML = "<select id='EMLTS" + index + "_NickName' " +
+                "onchange='nickNameChanged(" + index + ")'>\n" + this.#nicknameSelectOptions + "</select>\n";
+            document.getElementById('EMLTS' + index + '_NickName').value = '';
+            document.getElementById('EMLTS' + index + '_to_delete').value = 0;
+            document.getElementById('EMLTS' + index + '_Price').value = '';
+            document.getElementById('EMLTS' + index + '_Start').value = '';
+            document.getElementById('EMLTS' + index + '_End').value = '';
+            if (config.useGL == 1) {
+                document.getElementById('EMLTS' + index + '_glNum').value = '';
+            }
+        }
+
+        if (bundle)
+            this.recomputeBundlePrice();
+    }
+
+    // Create a price break series of starter rows if the list is empty
+    createNewSeries() {
+        if (this.#nickNameData != null) {
+            for (let index = 0; index < this.#nickNameData.length; index++) {
+                let row = this.#nickNameData[index];
+                document.getElementById('EMLTS' + index + '_ID').innerText = 'new';
+                document.getElementById('EMLTS' + index + '_USES').innerText = this.#deleteIcon;
+                document.getElementById('EMLTS' + index + '_NickName').value = row.nickName;
+                document.getElementById('EMLTS' + index + '_Start').value = row.startdate;
+                document.getElementById('EMLTS' + index + '_End').value = row.enddate;
+                document.getElementById('EMLTS' + index + '_to_delete').value = 0;
+            }
+        }
+
+        document.getElementById('createSeriesBtn').hidden = true;
+    }
+
+    // repopulate the dates if nick name is changed
+    nickNameChanged(index) {
+        let newName = document.getElementById('EMLTS' + index + '_NickName').value;
+        if (newName == '')
+            return; // do nothing if the select list is custom, as this means leave it alone as a custom date range
+
+        // get the date range
+        let row = this.#nickNameDataIdx[newName];
+        if (row != null) {
+            document.getElementById('EMLTS' + index + '_Start').value = row.startdate;
+            document.getElementById('EMLTS' + index + '_End').value = row.enddate;
+        }
+        this.memListModalMarkDirty(true);
+    }
+
+    // clear the nick name if the a date is changed
+    dateChanged(index) {
+        this.memListModalMarkDirty(true);
+        // changing the date manually will clear the nickname
+        document.getElementById('EMLTS' + index + '_NickName').value = '';
+    }
+
+    // set the modal changed and change the save button
+    memListModalMarkDirty(dirty, disable = false) {
+        memListModalDirty = dirty;
+        let saveButton = document.getElementById('editMemListSaveBtn');
+        if (dirty) {
+            saveButton.innerHTML = '*Save Changes';
+            saveButton.disabled = false;
+        } else {
+            saveButton.innerHTML = 'Save Changes';
+            if (disable)
+                saveButton.disabled = true;
+        }
+    }
+
+    // mark the row deleted for saving
+    deleteRowChanged(index) {
+        let usesElement = document.getElementById('EMLTS' + index + '_USES');
+        let todeleteElement = document.getElementById('EMLTS' + index + '_to_delete');
+        let uses = usesElement.innerHTML;
+        if (uses != this.#deleteIcon && uses != this.#deletedIcon)
+            return; // not deletable, just return
+
+        if (uses == this.#deleteIcon) {
+            // mark it deleted
+            usesElement.innerHTML = this.#deletedIcon;
+            todeleteElement.value = 1;
+        } else {
+            usesElement.innerHTML = this.#deleteIcon;
+            todeleteElement.value = 0;
+        }
+        this.memListModalMarkDirty(true);
     }
 
     open() {
@@ -666,8 +881,8 @@ class consetup {
         clearError();
         $.ajax({
             url: script,
-            method: 'GET',
-            data: 'year=' + this.#setup_type + '&type=all',
+            method: 'POST',
+            data: { year: this.#setup_type, type: 'all' },
             success: function (data, textStatus, jhXHR) {
                 checkRefresh(data);
                 if (data['year'] == 'current') {
@@ -697,12 +912,26 @@ class consetup {
             this.#contable.destroy();
             this.#contable = null;
         }
+        if (this.#datetable != null) {
+            this.#datetable.off("dataChanged");
+            this.#datetable.off("cellEdited");
+            this.#datetable.destroy();
+            this.#datetable = null;
+        }
+        if (this.#memListBundleTable != null) {
+            this.#memListBundleTable.off("dataChanged");
+            this.#memListBundleTable.off("cellEdited");
+            this.#memListBundleTable.destroy();
+            this.#memListBundleTable = null;
+        }
 
         this.#conlist_pane.innerHTML = '';
         this.#conlist_dirty = false;
         this.#memlist_dirty = false;
+        memListModalDirty = false;
     };
 
+    // conlist functions
     undoConlist() {
         if (this.#contable != null) {
             this.#contable.undo();
@@ -727,6 +956,56 @@ class consetup {
         }
     };
 
+    // daterange functions
+    undoDateRange() {
+        if (this.#datetable != null) {
+            this.#datetable.undo();
+
+            if (this.checkDateRangeUndoRedo() <= 0) {
+                this.#daterange_dirty = false;
+                this.#daterange_savebtn.innerHTML = "Save Changes";
+                this.#daterange_savebtn.disabled = true;
+            }
+        }
+    };
+
+    redoDateRange() {
+        if (this.#datetable != null) {
+            this.#datetable.redo();
+
+            if (this.checkDateRangeUndoRedo() > 0) {
+                this.#daterange_dirty = true;
+                this.#daterange_savebtn.innerHTML = "Save Changes*";
+                this.#daterange_savebtn.disabled = false;
+            }
+        }
+    };
+
+    addrowDateRange() {
+        let _this = this;
+
+        this.#datetable.clearFilter(true);
+        this.#datetable.addRow({
+            id: -99999,
+            conid: this.#conid,
+            nickName: '',
+        }, false).then(function (row) {
+            setCellChanged(row.getCell("nickName"));
+            setCellChanged(row.getCell("startdate"));
+            setCellChanged(row.getCell("enddate"));
+            _this.checkDateRangeUndoRedo();
+
+        });
+    };
+
+    daterange_rowMoved(row) {
+        this.#daterange_savebtn.innerHTML = "Save Changes*";
+        this.#daterange_savebtn.disabled = false;
+        this.#daterange_dirty = true;
+        this.checkDateRangeUndoRedo();
+    }
+
+    // memlist functions
     undoMemList() {
         if (this.#memtable != null) {
             this.#memtable.undo();
@@ -756,27 +1035,30 @@ class consetup {
 
         this.#memtable.clearFilter(true);
         this.#memtable.addRow({
-            id: -99999,
+            id: this.#memListNewRowNumber,
             conid: this.#conid,
+            memCategory: '',
+            memType: '',
+            memAge: '',
             shortname: 'new-row',
-            price: 0,
+            priceRanges: '',
             atcon: 'N',
             online: 'N',
-            sortorder: 0,
-            uses: 0,
-            label: '',
             notes: '',
-            glNum: '',
-            glLabel: '',
+            cartDesc: '',
             badgeLabel: '',
             catBadgeLabel: '',
+            rptGrouping: '',
+            label: '',
+            uses: 0,
+            sortorder: 0,
         }, false).then(function (row) {
             if (_this.#memTablePagination) {
                 row.getTable().setPageToRow(row).then(function () {
                     setCellChanged(row.getCell("id"));
                     setCellChanged(row.getCell("conid"));
                     setCellChanged(row.getCell("shortname"));
-                    setCellChanged(row.getCell("price"));
+                    setCellChanged(row.getCell("priceRanges"));
                     setCellChanged(row.getCell("atcon"));
                     setCellChanged(row.getCell("online"));
                     _this.checkMemlistUndoRedo();
@@ -785,12 +1067,16 @@ class consetup {
                 setCellChanged(row.getCell("id"));
                 setCellChanged(row.getCell("conid"));
                 setCellChanged(row.getCell("shortname"));
-                setCellChanged(row.getCell("price"));
+                setCellChanged(row.getCell("priceRanges"));
                 setCellChanged(row.getCell("atcon"));
                 setCellChanged(row.getCell("online"));
                 _this.checkMemlistUndoRedo();
             }
         });
+        // now open the modal for this row... as it's useless until edited.
+        this.editSeries(this.#memListNewRowNumber);
+        this.memListModalMarkDirty(true);
+        this.#memListNewRowNumber++;
     };
 
     memlist_rowMoved(row) {
@@ -826,8 +1112,8 @@ class consetup {
         let script = "scripts/regadmin_getCondata.php";
         $.ajax({
             url: script,
-            method: 'GET',
-            data: 'year=' + this.#setup_type + '&type=conlist',
+            method: 'POST',
+            data: { year: this.#setup_type, type: 'conlist' },
             success: function (data, textStatus, jhXHR) {
                 if (data['error']) {
                     show_message(data['error'], 'error');
@@ -902,6 +1188,90 @@ class consetup {
         }
     };
 
+    saveDateRangeComplete(data, textStatus, jhXHR) {
+        this.#daterange_savebtn.innerHTML = "Save Changes";
+
+        clear_message();
+        clearError();
+        let script = "scripts/regadmin_getCondata.php";
+        $.ajax({
+            url: script,
+            method: 'POST',
+            data: { year: this.#setup_type, type: 'datelist' },
+            success: function (data, textStatus, jhXHR) {
+                if (data['error']) {
+                    show_message(data['error'], 'error');
+                    return false;
+                }
+                checkRefresh(data);
+                if (data['year'] == 'current') {
+                    current.draw_daterange(data['year'], data, textStatus, jhXHR);
+                } else {
+                    next.draw_daterange(data['year'], data, textStatus, jhXHR);
+                }
+            },
+            error: function (jqXHR, textStatus, errorThrown) {
+                showError("ERROR in " + script + ": " + textStatus, jqXHR);
+                return false;
+            }
+        });
+    }
+
+    saveDateRange() {
+        if (this.#datetable != null) {
+            let invalids = this.#datetable.validate();
+            if (!invalids === true) {
+                console.log(invalids);
+                show_message("Date Range Table does not pass validation, please check for empty cells or cells in red", 'error');
+                return false;
+            }
+
+            this.#daterange_savebtn.innerHTML = "Saving...";
+            this.#daterange_savebtn.disabled = true;
+
+            let script = "scripts/regadmin_updateCondata.php";
+
+            let postdata = {
+                ajax_request_action: this.#setup_type,
+                tabledata: JSON.stringify(this.#datetable.getData()),
+                tablename: "daterange",
+                indexcol: "id"
+            };
+            clear_message();
+            clearError();
+            //console.log(postdata);
+            $.ajax({
+                url: script,
+                method: 'POST',
+                data: postdata,
+                success: function (data, textStatus, jhXHR) {
+                    if (data['error']) {
+                        show_message(data['error'], 'error');
+                        // reset save button
+                        if (data['year'] == 'current') {
+                            current.daterange_dataChanged(data);
+                        } else {
+                            next.daterange_dataChanged(data);
+                        }
+                        return false;
+                    } else {
+                        show_message(data['success'], 'success');
+                    }
+                    checkRefresh(data);
+                    if (data['year'] == 'current') {
+                        current.saveDateRangeComplete(data, textStatus, jhXHR);
+                    } else {
+                        next.saveDateRangeComplete(data, textStatus, jhXHR);
+                    }
+                },
+                error: function (jqXHR, textStatus, errorThrown) {
+                    showError("ERROR in " + script + ": " + textStatus, jqXHR);
+                    return false;
+                }
+            });
+        }
+    };
+
     saveMemListComplete(data, textStatus, jhXHR) {
         if (data['error']) {
             this.#memlist_savebtn.innerHTML = "Save Changes*";
@@ -910,19 +1280,26 @@ class consetup {
         }
         this.#memlist_savebtn.innerHTML = "Save Changes";
 
+        let message = '';
+        if (data['success'])
+            message = data['success'];
         clear_message();
         clearError();
         let script = "scripts/regadmin_getCondata.php";
         $.ajax({
             url: script,
-            method: 'GET',
-            data: 'year=' + this.#setup_type + '&type=memlist',
+            method: 'POST',
+            data: { year: this.#setup_type, type: 'memlist' },
             success: function (data, textStatus, jhXHR) {
                 checkRefresh(data);
                 if (data['year'] == 'current') {
                     current.draw_memlist(data['year'], data, textStatus, jhXHR);
+                    if (message != '')
+                        show_message(message, 'success');
                 } else {
                     next.draw_memlist(data['year'], data, textStatus, jhXHR);
+                    if (message != '')
+                        show_message(message, 'success');
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
@@ -1002,6 +1379,7 @@ class consetup {
                 ajax_request_action: this.#setup_type,
                 tabledata: JSON.stringify(this.#memtable.getData()),
                 tablename: "memlist",
+                memListDates: JSON.stringify(this.#memListDates),
                 indexcol: "id"
             };
             clear_message();
@@ -1064,7 +1442,7 @@ class consetup {
             'rptGrouping'
         ];
         if (config.useGL == 1) {
-            fieldList.push('glNum', 'glLabel');
+            fieldList.push('glNum');
         }
         fieldList.push('sort_order');
         downloadFilePost(format, filename, tabledata, null, fieldList);
@@ -1078,37 +1456,65 @@ class consetup {
             this.#memListBundleTable.destroy();
             this.#memListBundleTable = null;
         }
-        this.#containsField = null;
         this.#editMemListBundleDiv.hidden = true;
     }
 
     // editBundleContains - select the mem id's for this bundle
-    editBundleContains(field, startField, endField) {
+    editBundleContains(field) {
         this.closeBundleSel();
-        this.#containsField = field;
         // fill the non bundle list data from current data
-        let curMemList = this.#memtable.getRows();
+        let curMemList = this.#memList;
         this.#nonBundleList = [];
         // convert the ISO datetimes to database format, for string compare
-        let date = new Date(document.getElementById(startField).value);
-        this.#rowStartDate = date.getFullYear()
-            + '-' + ("00" + (date.getMonth() + 1)).slice(-2)
-            + "-" + ("00" + date.getDate()).slice(-2)
-            +  " " + ("00" + date.getHours()).slice(-2)
-            + ":" + ("00" + date.getMinutes()).slice(-2)
-            + ":" + ("00" + date.getSeconds()).slice(-2);
-        date = new Date(document.getElementById(endField).value);
-        this.#rowEndDate =  date.getFullYear()
-            + '-' + ("00" + (date.getMonth() + 1)).slice(-2)
-            + "-" + ("00" + date.getDate()).slice(-2)
-            +  " " + ("00" + date.getHours()).slice(-2)
-            + ":" + ("00" + date.getMinutes()).slice(-2)
-            + ":" + ("00" + date.getSeconds()).slice(-2);
+        if (this.#editData.length == 0) {
+            if (!this.saveTimeSeries())
+                return;
+        }
+        this.#rowStartDate = null;
+        this.#rowEndDate = null;
+        if (this.#editData.length > 0) {
+            // find first range not deleted
+            for (let i = 0; i < this.#editData.length; i++) {
+                let row = this.#editData[i];
+                if (row.to_delete == 0) {
+                    this.#rowStartDate = row.startdate;
+                    break;
+                }
+            }
+            // find last non deleted range for end date
+            for (let i = this.#editData.length - 1; i >= 0; i--) {
+                let row = this.#editData[i];
+                if (row.to_delete == 0) {
+                    this.#rowEndDate = row.startdate;
+                    break;
+                }
+            }
+        }
+        if (this.#rowStartDate == null) {
+            this.#rowStartDate = '2100-01-01 00:00:00';
+            this.#rowEndDate = '2001-01-01 00:00:00';
+        }
         for (let row of curMemList) {
-            let rowdata = row.getData();
-            // if it's a bundle, and the periods overlap (mem start <= bund end and mem end > bundle start
-            if (rowdata.label.substring(0, 8) != 'Bundle: ' && rowdata.startdate < this.#rowEndDate && rowdata.enddate > this.#rowStartDate)
-                this.#nonBundleList.push(rowdata);
+            let rowListData = this.#memListDates[row.id];
+            if (rowListData == undefined)
+                rowListData = [];
+            let startok = false;
+            let endok = false;
+            // if it's a bundle, and the periods overlap (mem start <= bundle end and mem end > bundle start
+            if (row.label.substring(0, 8) != 'Bundle: ') {
+                for (let i = 0; i < rowListData.length; i++) {
+                    let rowdate = rowListData[i];
+                    if (rowdate.startdate <= this.#rowStartDate) {
+                        startok = true;
+                    }
+                    if (rowdate.enddate >= this.#rowEndDate) {
+                        endok = true;
+                    }
+                }
+                if (startok && endok) {
+                    this.#nonBundleList.push(row);
+                }
+            }
         }
 
         this.#selValues = document.getElementById(field).value;
@@ -1205,7 +1611,7 @@ class consetup {
             }
         }
 
-        let containsField =  document.getElementById(this.#containsField);
+        let containsField =  document.getElementById('editMemListBundleContains');
         if (warning.length > 0) {
             show_message("Warning: Bundle Date Mismatch Issues" + warning, 'warn', 'result_message_editMemList');
             containsField.style.backgroundColor = 'var(--bs-warning)';
@@ -1218,399 +1624,242 @@ class consetup {
         price = price.toFixed(2);
 
         containsField.value = val;
-        if (this.#containsField == 'editMemListBundleContains') {
-            this.#memListPrice.value = price;
-            let idField = 'EMLTS' + editListMasterRow + '_Price';
-            document.getElementById(idField).value = price;
-            idField = 'EMLTS' + editListMasterRow + '_contains';
-            document.getElementById(idField).value = val;
-
-        } else {
-            let idField = this.#containsField.replace('_contains', '_Price');
-            document.getElementById(idField).value = price;
-            idField = this.#containsField.replace('_contains', '_ID');
-            let id = document.getElementById(idField).innerHTML;
-            if (id == this.#memListMasterRow) {
-                this.#memListBundleContains.value = val;
-                this.#memListPrice.value = price;
-            }
-        }
         this.closeBundleSel();
-        this.bundleContentsChanged(editListMasterRow);
+        if (!this.recomputeBundlePrice())
+            return;
+        this.memListModalMarkDirty(true);
     }
 
     // bundleChanged - the bundle flag changes from yes/no
     bundleChanged(id) {
         let bundle = document.getElementById('editMemListBundle').value;
-        if (bundle == 'Y')
-            $('div[name="TScontains"]').show();
-        else
-            $('div[name="TScontains"]').hide();
-    }
-
-    // placeholder for updating the contents of the entire bundle set for all time series
-    bundleContentsChanged(id) {
-        document.getElementById('EMLTS' + id + '_contains').value = document.getElementById('editMemListBundleContains').value;
-        memListModalDirty = true;
-    }
-
-    // placeholder for updating the contents of the entire bundle set for all time series
-    tsBundleContentsChanged(id) {
-        if (id == editListMasterRow)
-            this.#memListBundleContains.value = document.getElementById('EMLTS' + id + '_contains').value;
-        memListModalDirty = true;
-    }
-
-
-    // copy the fixed fields from the upper Edit block to the lower time series rows
-    copyMemListChanges() {
-        let cartDesc = tinyMCE.get('editMemListCartDesc').getContent();
-        for (let index = 0; index < 10; index++) {
-            if (document.getElementById('EMLTS' + index + '_Price').value != '' ||
-                document.getElementById('EMLTS' + index + '_Start').value != '' ||
-                document.getElementById('EMLTS' + index + '_End').value != '') {
-                // has price, copy the data rows
-                if (index >= this.#editData.length) {
-                    this.#editData.push({id: 'new' + index, conid: this.#conid });
-                    document.getElementById('EMLTS' + index + '_ID').innerHTML = this.#editData[index].id;
-                    if (document.getElementById('EMLTS' + index + '_Sort').value == '') {
-                        this.#editData[index].sort_order = this.#editData[index - 1].sort_order + 1;
-                        document.getElementById('EMLTS' + index + '_Sort').value = this.#editData[index].sort_order;
-                    } else {
-                        this.#editData[index].sort_order = document.getElementById('EMLTS' + index + '_Sort').value;
-                    }
-                    this.#editData[index].startdate = document.getElementById('EMLTS' + index + '_Start').value;
-                    this.#editData[index].enddate = document.getElementById('EMLTS' + index + '_End').value;
-                    this.#editData[index].price = document.getElementById('EMLTS' + index + '_Price').value;
-                }
-                this.#editData[index].memCategory = document.getElementById('memListCategorySelect').value;
-                this.#editData[index].memAge = document.getElementById('memListAgeSelect').value;
-                this.#editData[index].memType = document.getElementById('memListTypeSelect').value;
-                this.#editData[index].shortname = document.getElementById('editMemListLabel').value;
-                this.#editData[index].notes = document.getElementById('editMemListNotes').value;
-                this.#editData[index].cartDesc = cartDesc;
-                this.#editData[index].atcon = document.getElementById('editMemListAtcon').value;
-                this.#editData[index].online = document.getElementById('editMemListOnline').value;
-                this.#editData[index].glNum = document.getElementById('editMemListGLNum').value;
-                this.#editData[index].rptGrouping = document.getElementById('editMemListRptGrouping').value;
-                this.#editData[index].glLabel = document.getElementById('editMemListGLLabel').value;
-                this.#editData[index].badgeLabel = document.getElementById('editMemListBadgeLabel').value;
-                if (config.useGL == 1) {
-                    document.getElementById('EMLTS' + index + '_glNum').value = this.#editData[index].glNum;
-                    document.getElementById('EMLTS' + index + '_glLabel').value = this.#editData[index].glLabel;
-                }
-                document.getElementById('EMLTS' + index + '_badgeLabel').value = this.#editData[index].badgeLabel;
-                document.getElementById('EMLTS' + index + '_Atcon').value = this.#editData[index].atcon;
-                document.getElementById('EMLTS' + index + '_Online').value = this.#editData[index].online;
-            }
+        if (this.#editMemListBundleContainsRow) {
+            this.#editMemListBundleContainsRow.hidden = bundle != 'Y';
         }
-        show_message("Fields copied", 'success', 'result_message_editMemList');
-        //console.log(this.#editData);
-    }
-
-    // copy the cart description field from the upper Edit block to the lower time series rows
-    copyCartDesc() {
-        let cartDesc = tinyMCE.get('editMemListCartDesc').getContent();
-        for (let index = 0; index < 10; index++) {
-            if (document.getElementById('EMLTS' + index + '_Price').value != '' ||
-                document.getElementById('EMLTS' + index + '_Start').value != '' ||
-                document.getElementById('EMLTS' + index + '_End').value != '') {
-                // has price, copy the description
-                this.#editData[index].cartDesc = cartDesc;
-            }
-        }
-        show_message("Cart Description copied", 'success', 'result_message_editMemList');
-        //console.log(this.#editData);
-    }
-
-    // sequence the end dates for the time series
-    resetEndDates() {
-        for (let index = 0; index < this.#editData.length - 1; index++) {
-            this.#editData[index].enddate = this.#editData[index + 1].startdate;
-            document.getElementById('EMLTS' + index + '_End').value = this.#editData[index].enddate;
-        }
-        show_message("End Dates reset", 'success', 'result_message_editMemList');
+        this.memListModalMarkDirty(true);
     }
 
     // save the time series data back to the edit data array
     saveTimeSeries() {
-        let index = 0;
         let bundle =  false;
         if (this.#bundlesEnabled)
             bundle = document.getElementById('editMemListBundle').value == 'Y';
+        // notes = notes less bundle mark
         let notes = document.getElementById('editMemListNotes').value;
-        let mark = notes.indexOf('/');
-        if (mark > 0)
-            notes = notes.substring(mark + 1);
-        let orignotes = notes;
         let shortname = document.getElementById('editMemListLabel').value;
         if (bundle) {
             if (shortname.substring(0, 8) != 'Bundle: ')
                 shortname = 'Bundle: ' + shortname.substring(0, 64-8);
+                if (!this.recomputeBundlePrice())
+                    return false;
         }
+        // save back each row in the time series
+        let rowListDates = [];
         for (let row = 0; row < 10; row++) {
             if (document.getElementById('EMLTS' + row + '_Price').value != '' ||
                 document.getElementById('EMLTS' + row + '_Start').value != '' ||
-                document.getElementById('EMLTS' + row + '_End').value != '') {
-                // has non empty price or dates, copy the data rows
-                if (index >= this.#editData.length) {
-                    this.defaultNewRowValues(row, '');
-                    this.#editData[index].shortname = shortname;
-                    this.#editData[index].rptGrouping = document.getElementById('editMemListRptGrouping').value;
-                    this.#editData[index].glNum = document.getElementById('editMemListGLNum').value;
-                    this.#editData[index].glLabel = document.getElementById('editMemListGLLabel').value;
-                    this.#editData[index].badgeLabel = document.getElementById('editMemListBadgeLabel').value;
+                document.getElementById('EMLTS' + row + '_End').value != '' ||
+                document.getElementById('EMLTS' + row + '_ID').innerHTML != ''
+            ) {
+                // build the row
+                let datesRow = {};
+
+                datesRow.id = document.getElementById('EMLTS' + row + '_ID').innerHTML;
+                datesRow.idKey = datesRow.id;
+                datesRow.memId = this.#editDataCurrentMemId;
+                datesRow.price = document.getElementById('EMLTS' + row + '_Price').value;
+                datesRow.startdate = toDBdate(document.getElementById('EMLTS' + row + '_Start').value);
+                datesRow.enddate = toDBdate(document.getElementById('EMLTS' + row + '_End').value);
+                datesRow.glNum = document.getElementById('EMLTS' + row + '_glNum').value;
+                datesRow.nickName = document.getElementById('EMLTS' + row + '_NickName').value;
+                let uses = document.getElementById('EMLTS' + row + '_USES').innerHTML;
+                datesRow.to_delete = uses == this.#deletedIcon ? 1 : 0;
+                if (uses == this.#deleteIcon || uses == this.#deletedIcon)
+                    datesRow.uses = 0;
+                else
+                    datesRow.uses = uses;
+
+                rowListDates.push(datesRow);
                 }
-                if (bundle) {
-                    let contains = document.getElementById('EMLTS' + row + '_contains').value.replace(/ /g, '');
-                    if (contains == undefined || contains == '') {
-                        contains = this.computeBundleList(document.getElementById('editMemListBundleContains').value.replace(/ /g, ''),
-                            document.getElementById('EMLTS' + row + '_Start').value,
-                            document.getElementById('EMLTS' + row + '_End').value);
-                        document.getElementById('EMLTS' + row + '_contains').value = contains[0].replace(/ /g, '');
-                        document.getElementById('EMLTS' + row + '_Price').value = contains[1];
-                    }
-                    notes = document.getElementById('EMLTS' + row + '_contains').value.replace(/ /g, '') + '/' + orignotes;
-                } else {
-                    if (document.getElementById('EMLTS' + row + '_Price').value == '')
-                        document.getElementById(editMemListPrice).value;
-                    notes = orignotes;
-                }
-                this.#editData[index].sort_order = document.getElementById('EMLTS' + row + '_Sort').value;
-                this.#editData[index].price = document.getElementById('EMLTS' + row + '_Price').value;
-                this.#editData[index].startdate = toDBdate(document.getElementById('EMLTS' + row + '_Start').value);
-                this.#editData[index].enddate = toDBdate(document.getElementById('EMLTS' + row + '_End').value);
-                this.#editData[index].shortname = shortname;
-                this.#editData[index].notes = notes;
-                this.#editData[index].atcon = document.getElementById('EMLTS' + row + '_Atcon').value;
-                this.#editData[index].online = document.getElementById('EMLTS' + row + '_Online').value;
-                this.#editData[index].rptGrouping = document.getElementById('EMLTS' + row + '_rptGrouping').value;
-                if (config.useGL == 1) {
-                    this.#editData[index].glNum = document.getElementById('EMLTS' + row + '_glNum').value;
-                    this.#editData[index].glLabel = document.getElementById('EMLTS' + row + '_glLabel').value;
-                }
-                index++;
             }
-        }
+
+        this.#editData = rowListDates;
+        this.#memListDates[this.#editDataCurrentMemId] = rowListDates;
+        this.#editDataCurrentMemId = null;
         // now copy the main row data into editData
-        index = editListMasterRow;
-        this.#editData[index].memCategory = document.getElementById('memListCategorySelect').value;
-        this.#editData[index].memAge = document.getElementById('memListAgeSelect').value;
-        this.#editData[index].memType = document.getElementById('memListTypeSelect').value;
-        this.#editData[index].shortname = document.getElementById('editMemListLabel').value;
-        this.#editData[index].notes = document.getElementById('editMemListNotes').value;
-        this.#editData[index].cartDesc = tinyMCE.get('editMemListCartDesc').getContent();
-        this.#editData[index].glNum = document.getElementById('editMemListGLNum').value;
-        this.#editData[index].rptGrouping = document.getElementById('editMemListRptGrouping').value;
-        this.#editData[index].glLabel = document.getElementById('editMemListGLLabel').value;
-        this.#editData[index].badgeLabel = document.getElementById('editMemListBadgeLabel').value;
+        this.#editDataCurrentRow.sort_order = document.getElementById('editMemListSortOrder').value;
+        this.#editDataCurrentRow.memCategory = document.getElementById('memListCategorySelect').value;
+        this.#editDataCurrentRow.memAge = document.getElementById('memListAgeSelect').value;
+        this.#editDataCurrentRow.memType = document.getElementById('memListTypeSelect').value;
+        this.#editDataCurrentRow.shortname = document.getElementById('editMemListLabel').value;
+        this.#editDataCurrentRow.rptGrouping = document.getElementById('editMemListRptGrouping').value;
+        this.#editDataCurrentRow.cartDesc = tinyMCE.get('editMemListCartDesc').getContent();
+        this.#editDataCurrentRow.atcon = document.getElementById('editMemListAtcon').value;
+        this.#editDataCurrentRow.online = document.getElementById('editMemListOnline').value;
+        if (bundle) {
+            notes = document.getElementById('editMemListBundleContains').value + '/\n'  + notes;
+        }
+        this.#editDataCurrentRow.notes = notes;
+        this.#editDataCurrentRow.badgeLabel = document.getElementById('editMemListBadgeLabel').value;
+        // now rebuild the prices column
+        let priceRanges = '';
+        for (let i = 0; i < rowListDates.length; i++) {
+            let row = rowListDates[i];
+            if (priceRanges != '')
+                priceRanges += '<br/>';
+            if (row.to_delete == 1)
+                priceRanges += '<s>'
+            priceRanges += row.price + ': ' + row.startdate;
+            if (row.to_delete == 1)
+                priceRanges += '</s>';
+        }
+        this.#editDataCurrentRow.priceRanges = priceRanges;
+        return true;
     }
 
-    reSortTimeSeries(saveFirst = false) {
-        if (saveFirst)
-            this.saveTimeSeries();
-
-        // now sort the rows into date order and display them
-        this.#editData.sort(function (a, b) {
-            if (a.startdate < b.startdate)
-                return -1;
-
-            if (a.enddate < b.enddate)
-                return -1;
-
-            if (a.startdate > b.startdate)
-                return 1;
-
-            if (a.enddate > b.enddate)
-                return 1;
-
-            if (a.price < b.price)
-                return -1;
-
-            if (a.price > b.price)
-                return 1;
-
-            return a.sort_order - b.sort_order;
-        });
-
-        let bundle = false;
-        let bundleList = '';
-        if (this.#memListBundleContains) {
-            if (this.#bundlesEnabled) {
-                bundle = document.getElementById('editMemListBundle').value == 'Y';
-                bundleList = this.#memListBundleContains.value;
-            }
-        }
-
-        // fill in the bottom rows from the edit array
-        for (let index = 0; index < this.#editData.length; index++) {
-            let row = this.#editData[index];
-
-            let label = row.label;
-            let notes = row.notes;
-            let rowBundleList = '';
-            let price = row.price;
-
-            if (bundle) {
-                // prep the fields for the bundle
-                let sep = notes.indexOf('/');
-                if (sep > 0) {
-                    rowBundleList = notes.substring(0, sep);
-                    notes = notes.substring(sep + 1);
-                } else {
-                    let contains = this.computeBundleList(bundleList, row.startdate, row.enddate);
-                    rowBundleList = contains[0];
-                    price = contains[1];
-
-                }
-                document.getElementById('EMLTS' + index + '_contains').value = rowBundleList;
-                document.getElementById('EMLTS' + index + '_Price').value = price;
-            }
-
-            if (this.#memListMasterRow == row.id) {
-                editListMasterRow = index;
-            }
-
-            document.getElementById('EMLTS' + index + '_ID').innerHTML = row.id;
-            document.getElementById('EMLTS' + index + '_Sort').value = row.sort_order;
-            document.getElementById('EMLTS' + index + '_Price').value = row.price;
-            document.getElementById('EMLTS' + index + '_Start').value = row.startdate;
-            document.getElementById('EMLTS' + index + '_End').value = row.enddate;
-            document.getElementById('EMLTS' + index + '_Atcon').value = row.atcon;
-            document.getElementById('EMLTS' + index + '_Online').value = row.online;
-            document.getElementById('EMLTS' + index + '_rptGrouping').value = row.rptGrouping;
-            if (config.useGL == 1) {
-                document.getElementById('EMLTS' + index + '_glNum').value = row.glNum;
-                document.getElementById('EMLTS' + index + '_glLabel').value = row.glLabel;
-            }
-            document.getElementById('EMLTS' + index + '_badgeLabel').value = row.badgeLabel;
-        }
-
-        // clear the remaining bottom rows
-        for (let index = this.#editData.length; index < 10; index++) {
-            document.getElementById('EMLTS' + index + '_ID').innerHTML = '';
-            document.getElementById('EMLTS' + index + '_Sort').value = '';
-            document.getElementById('EMLTS' + index + '_Price').value = '';
-            document.getElementById('EMLTS' + index + '_Start').value = '';
-            document.getElementById('EMLTS' + index + '_End').value = '';
-            document.getElementById('EMLTS' + index + '_Atcon').value = 'N';
-            document.getElementById('EMLTS' + index + '_Online').value = 'N';
-            document.getElementById('EMLTS' + index + '_rptGrouping').value = '';
-            if (config.useGL == 1) {
-                document.getElementById('EMLTS' + index + '_glNum').value = '';
-                document.getElementById('EMLTS' + index + '_glLabel').value = '';
-            }
-            if (bundle) {
-                document.getElementById('EMLTS' + index + '_contains').value = '';
-            }
-        }
-
+    // compute price for each item in the time series for this bundle
+    recomputeBundlePrice() {
+        let numReprice = 0;
         clear_message('result_message_editMemList');
-    }
+        // get the memIds in the bundle
+        let bundleContents = this.#memListBundleContains.value.split(',');
+        for (let i = 0; i < bundleContents.length; i++) {
+            bundleContents[i] = bundleContents[i].trim();
+            if (!this.#memListDates.hasOwnProperty(bundleContents[i])) {
+                show_message("Error: Bundle item " + bundleContents[i] + " does not have the time series data", 'error', 'result_message_editMemList');
+                return false;
+            }
+        }
+        let message = '';
+        // now loop over each time series item and compute the price
+        for (let index = 0; index < 10; index++) {
+            if (document.getElementById('EMLTS' + index + '_to_delete').value == 1) {
+                document.getElementById('EMLTS' + index + '_Price').value = '';
+                continue; // skip over items to delete
+            }
+            let startdate = document.getElementById('EMLTS' + index + '_Start').value.trim();
+            let enddate = document.getElementById('EMLTS' + index + '_End').value.trim();
+            if (startdate == '' || enddate == '') {
+                // no date range set, clear the field
+                document.getElementById('EMLTS' + index + '_Price').value = '';
+                continue; // skip over items to delete
+            }
 
-    // compute a new bundle list for this row from the start and end dates
-    computeBundleList(bundleList, startdate, enddate) {
-        let newBundleList = '';
-        let oldList = bundleList.split(',');
-        let memTableData = null;
-        let price = 0;
+            // make a comparable database string
+            if (startdate.indexOf('T') >= 0)
+                startdate = toDBdate(startdate);
+            if (enddate.indexOf('T') >= 0)
+                enddate = toDBdate(enddate);
 
-        if (startdate.indexOf('T') >= 0)
-            startdate = toDBdate(startdate);
-        if (enddate.indexOf('T') >= 0)
-            enddate = toDBdate(enddate);
-        for (let id of oldList) {
-            id = id.trim();
-            let memRow = this.#memtable.getRow(id).getData();
-            if (memRow.startdate <= startdate && memRow.enddate >= enddate && memRow.shortname.substring(0, 8) != 'Bundle: ') {
-                newBundleList += ',' + id;
-                price += Number(memRow.price);
-            } else {
-                // now look for new matches as if the dates changed
-                if (memTableData == null)
-                    memTableData = this.#memtable.getData();
-                let foundRow = null;
-                for (let row of memTableData) {
-                    // check for a new match in category, type, age, label, as well as date range
-                    if (row.memCategory != memRow.memCategory)
-                        continue;
-                    if (row.memType != memRow.memType)
-                        continue;
-                    if (row.memAge != memRow.memAge)
-                        continue;
-                    if (row.startdate > startdate || row.enddate < enddate)
-                        continue;
-
-                    if (row.shortname.substring(0, 8) == 'Bundle: ')
-                        continue;
-
-                    foundRow = row;
-                    break;
+            // loop of the items in the bundle list computing a price
+            let newprice = 0;
+            for (let i = 0; i < bundleContents.length; i++) {
+                let item = this.#memListDates[bundleContents[i]];
+                // find a matching date range in this bundle item
+                let found = false;
+                for (let m = 0; m < item.length; m++) {
+                    // a match is if the item being matched is valie for this start and end dates
+                    // so valid is if the item starts on or before this bundle item and ends on or after this bundle item
+                    if (startdate >= item[m].startdate && enddate <= item[m].enddate) {
+                        newprice += Number(item[m].price);
+                        found = true;
+                        break;
+                    }
                 }
-                if (foundRow != null) {
-                    newBundleList += ',' + foundRow.id;
-                    price += Number(foundRow.price);
+                if (!found)
+                    message += `No matching date range found for bundle item ${bundleContents[i]} for ${startdate} to ${enddate}<br/>`;
+            }
+
+            if (message == '') {
+                newprice = newprice.toFixed(2);
+                let element = document.getElementById('EMLTS' + index + '_Price');
+                if (Number(element.value) != Number(newprice)) {
+                    document.getElementById('EMLTS' + index + '_Price').value = newprice;
+                    numReprice++;
                 }
             }
         }
-
-        if (newBundleList != '')
-            newBundleList = newBundleList.substring(1).replace(/ /g, '');
-
-        return [newBundleList, price];
+        if (message != '') {
+            show_message(message, 'error', 'result_message_editMemList');
+            return false;
+        }
+        if (numReprice > 0) {
+            this.memListModalMarkDirty(true);
+            show_message('Reprice of bundle items completed, ' + numReprice + ' item(s) repriced.', 'success', 'result_message_editMemList');
+        }
+        return true;
     }
 
     // save the modal data back to the table and close the modal
     editMemListSave() {
         if (this.#memListBundleContains) {
             // check if bundle is Yes
-            let valid = true;
-            let message = '';
             let bundle = false
             if (this.#bundlesEnabled)
                 bundle = document.getElementById('editMemListBundle').value == 'Y';
             if (bundle) {
-                // validate the bundle contents for each row in the table
-                for (let i = 0; i < 10; i++) {
-                    let contains = document.getElementById('EMLTS' + i + '_contains').value.replace(/ /g, '');
-                    if (contains != '') {
-                        let containsList = contains.split(',');
-                        for (let c = 0; c < containsList.length; c++) {
-                            // validate that this element is a memlistid in the table
-                            let id = containsList[c].trim();
-                            let row = this.#memtable.getRow(id);
-                            if (row === false) {
-                                valid = false;
-                                let memId = document.getElementById('EMLTS' + i + '_ID').innerHTML;
-                                message += 'For bundle ID ' + memId + ', bundle item ' + id + ' does not exist in the memList.<br/>';
-                            }
-                        }
-                    }
-                }
-                if (!valid) {
-                    show_message(message, 'error', 'result_message_editMemList');
-                    return;
-                }
                 // rebuild the bundle values: note, label
                 let notes = document.getElementById('editMemListNotes');
-                let note = document.getElementById('editMemListBundleContains').value.replace(/ /g, '') + '/' + notes.value;
-                notes.value = note;
+                notes = document.getElementById('editMemListBundleContains').value.replace(/ /g, '') + '/\n' + notes;
                 let labelEl = document.getElementById('editMemListLabel');
                 let label = 'Bundle: ' + labelEl.value;
                 labelEl.value = label;
-
-                // now copy that to the time series
             }
         }
-        this.saveTimeSeries(); // write the data back to the this.#editData array
+
+        // write the data back to the this.#editData array
+        if (!this.saveTimeSeries())
+            return;
+
+        // now validate the remaining data, bundle has already been validated above
+        let valid = true;
+        let message = '';
+
+        for (let fields of this.#validateFields) {
+            let element = document.getElementById(fields.field);
+            let value = element.value;
+            let fieldValid = true;
+            if (value == null || value == '') {
+                fieldValid = false;
+            }
+            if (fields.hasOwnProperty("len")) {
+                if (value.length > fields.len) {
+                    fieldValid = false;
+                }
+            }
+            if (fields.hasOwnProperty("not")) {
+                if (value == fields.not) {
+                    fieldValid = false;
+                }
+            }
+
+            if (!fieldValid) {
+                message += fields.message + '<br/>';
+                valid = false;
+                addFieldClass(element, 'need');
+            } else {
+                element.classList.remove('need');
+            }
+        }
+
+        let len = 0;
+        if (this.#memListDates.hasOwnProperty(this.#editDataCurrentRow.id))
+            len = this.#memListDates[this.#editDataCurrentRow.id].length;
+
+        if (len == undefined || len <= 0) {
+            message += 'No Time Series Data rows</br>'
+            valid = false;
+        }
+
+        if (!valid) {
+            show_message('Error: Some fields are missing or incorrect<br>' + message, 'error',  'result_message_editMemList');
+            return;
+        }
 
         // copy the edit data back to the main array
-        this.#memtable.updateOrAddData(this.#editData);
-        for (let index = 0; index < this.#editData.length; index++) {
-            let id = this.#editData[index].id;
-            setCellChanged(this.#memtable.getRow(id));
-        }
-        this.#memtable.setSort([{column:"sort_order", dir: "asc"}]);
+        let updateData = [this.#editDataCurrentRow];
+        this.#memtable.updateOrAddData(updateData);
+        setCellChanged(this.#memtable.getRow(this.#editDataCurrentRow.id));
         this.#memListModal.hide();
 
         // mark that we need to save the screen
@@ -1628,7 +1877,7 @@ class consetup {
                 return;
             }
 
-            memListModalDirty = false;
+            this.memListModalMarkDirty(false);
         }
         this.#memListModal.hide();
     }
@@ -1643,35 +1892,6 @@ function editMemListSave() {
     return current.editMemListSave();
 }
 
-function copyMemListChanges() {
-    if (activeConSetup == 'next')
-        return next.copyMemListChanges();
-
-    return current.copyMemListChanges();
-}
-
-function copyCartDesc() {
-    if (activeConSetup == 'next')
-        return next.copyCartDesc();
-
-    return current.copyCartDesc();
-}
-
-
-function resetEndDates() {
-    if (activeConSetup == 'next')
-        return next.resetEndDates();
-
-    return current.resetEndDates();
-}
-
-function reSortTimeSeries() {
-    if (activeConSetup == 'next')
-        return next.reSortTimeSeries(true);
-
-    return current.reSortTimeSeries(true);
-}
-
 function editMemListCancel() {
     if (activeConSetup == 'next')
         return next.editMemListCancel();
@@ -1680,11 +1900,11 @@ function editMemListCancel() {
 }
 
 // top section request to edit bundle contains field with select list
-function editBundleContains(field, startField, endField) {
+function editBundleContains(field) {
     if (activeConSetup == 'next')
-        next.editBundleContains(field, startField, endField);
+        next.editBundleContains(field);
     else
-        current.editBundleContains(field, startField, endField);
+        current.editBundleContains(field);
 }
 
 function setInitialSel() {
@@ -1723,20 +1943,6 @@ function bundleChanged(id) {
         current.bundleChanged(id);
 }
 
-function bundleContentsChanged(id) {
-    if (activeConSetup == 'next')
-        next.bundleContentsChanged(id);
-    else
-        current.bundleContentsChanged(id);
-}
-
-function tsBundleContentsChanged(id) {
-    if (activeConSetup == 'next')
-        next.tsBundleContentsChanged(id);
-    else
-        current.tsBundleContentsChanged(id);
-}
-
 function applyBundleSel() {
     if (activeConSetup == 'next')
         next.applyBundleSel();
@@ -1744,100 +1950,7 @@ function applyBundleSel() {
         current.applyBundleSel();
 }
 
-// top section edited price, set bottom screen
-function priceChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_Price').value = document.getElementById('editMemListPrice').value;
-    memListModalDirty = true;
-}
-
-// top section edited startdate, set bottom screen
-function startdateChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_Start').value = toDBdate(document.getElementById('editMemListStart').value);
-    memListModalDirty = true;
-}
-
-// top section edited enddate, set bottom screen
-function enddateChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_End').value = toDBdate(document.getElementById('editMemListEnd').value);
-    memListModalDirty = true;
-}
-
-// top section edited atcon, set bottom screen
-function atconChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_Atcon').value = document.getElementById('editMemListAtcon').value;
-    memListModalDirty = true;
-}
-
-// top section edited online, set bottom screen
-function onlineChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_Online').value = document.getElementById('editMemListOnline').value;
-    memListModalDirty = true;
-}
-
-// top section edited rptGrouping, set bottom screen
-function rptGroupingChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_rptGrouping').value = document.getElementById('editMemListRptGrouping').value;
-    memListModalDirty = true;
-}
-
-// top section edited glNum, set bottom screen
-function glNumChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_glNum').value = document.getElementById('editMemListGLNum').value;
-    memListModalDirty = true;
-}
-
-// top section edited glLabel, set bottom screen
-function glLabelChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_glLabel').value = document.getElementById('editMemListGLLabel').value;
-    memListModalDirty = true;
-}
-
-// top section edited badgeLabel, set bottom screen
-function badgeLabelChange(masterRow) {
-    document.getElementById('EMLTS' + masterRow + '_badgeLabel').value = document.getElementById('editMemListBadgeLabel').value;
-    memListModalDirty = true;
-}
-
-// bottom section edited price, set top screen
-function tsPriceChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListPrice').value = document.getElementById('EMLTS' + row + '_Price').value;
-    }
-    // so align works need to update the date field in the table
-    memListModalDirty = true;
-    if (activeConSetup == 'next')
-        next.setEditDataPrice(row, document.getElementById('EMLTS' + row + '_Price').value);
-    else
-        current.setEditDataPrice(row, document.getElementById('EMLTS' + row + '_Price').value);
-    memListModalDirty = true;
-}
-
-// bottom section edited startdate, set top screen
-function tsStartChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListStart').value = document.getElementById('EMLTS' + row + '_Start').value;
-    }
-    // so align works need to update the date field in the table
-    memListModalDirty = true;
-    if (activeConSetup == 'next')
-        next.setEditDataStartDate(row, document.getElementById('EMLTS' + row + '_Start').value);
-    else
-        current.setEditDataStartDate(row, document.getElementById('EMLTS' + row + '_Start').value);
-}
-
-// bottom section edited enddate, set top screen
-function tsEndChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListEnd').value = document.getElementById('EMLTS' + row + '_End').value;
-    }
-    memListModalDirty = true;
-    if (activeConSetup == 'next')
-        next.setEditDataEndDate(row, document.getElementById('EMLTS' + row + '_End').value);
-    else
-        current.setEditDataEndDate(row, document.getElementById('EMLTS' + row + '_End').value);
-}
-
-// bottom section edited enddate, set top screen
+// agelist, call proper class
 var ageListEditor = function(cell, onRendered, success, cancel, editorParams) {
     // console.log("in ageListEditor setup: cell");
     // console.log(cell);
@@ -1850,58 +1963,76 @@ var ageListEditor = function(cell, onRendered, success, cancel, editorParams) {
         return current.ageListEditor(cell, onRendered, success, cancel, editorParams);
 };
 
-// bottom section edited atcon, set top screen
-function tsAtconChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListAtcon').value = document.getElementById('EMLTS' + row + '_Atcon').value;
-        memListModalDirty = true;
-    }
-}
-
-// bottom section edited online, set top screen
-function tsOnlineChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListOnline').value = document.getElementById('EMLTS' + row + '_Online').value;
-        memListModalDirty = true;
-    }
-}
-
-// bottom section edited rpt Grouping, set top screen
-function tsRptGroupingChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListRptGrouping').value = document.getElementById('EMLTS' + row + '_rptGrouping').value;
-        memListModalDirty = true;
-    }
-}
-
-// bottom section edited glnum, set top screen
-function tsGlNumChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListGLNum').value = document.getElementById('EMLTS' + row + '_glNum').value;
-        memListModalDirty = true;
-    }
-}
-
-// bottom section edited gllabel, set top screen
-function tsGlLabelChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListGLLabel').value = document.getElementById('EMLTS' + row + '_glLabel').value;
-        memListModalDirty = true;
-    }
-}
-
-// bottom section edited gllabel, set top screen
-function tsBadgeLabelChange(row) {
-    if (row == editListMasterRow) {
-        document.getElementById('editMemListBadgeLabel').value = document.getElementById('EMLTS' + row + '_badgeLabel').value;
-        memListModalDirty = true;
-    }
-}
-
 function localeMoney(cell, formatParams, onRendered) {
     let value = cell.getValue();
     if (value == '')
         return value;
 
     return currencyFmt.format(Number(value).toFixed(2));
+}
+
+function memListCellChanged(cell) {
+    if (activeConSetup == 'next')
+        return next.memListCellChanged(cell);
+
+    current.memListCellChanged(cell);
+}
+
+function nickNameChanged(index) {
+    if (activeConSetup == 'next')
+        return next.nickNameChanged(index);
+
+    current.nickNameChanged(index);
+}
+
+function dateChanged(index) {
+    if (activeConSetup == 'next')
+        return next.dateChanged(index);
+
+    current.dateChanged(index);
+}
+
+function deleteRowChanged(index) {
+    if (activeConSetup == 'next')
+        return next.deleteRowChanged(index);
+
+    current.deleteRowChanged(index);
+}
+
+function memListModalMarkDirty(state) {
+    if (activeConSetup == 'next')
+        return next.memListModalMarkDirty(state);
+
+    current.memListModalMarkDirty(state);
+}
+
+function createNewSeries() {
+    if (activeConSetup == 'next')
+        return next.createNewSeries();
+
+    current.createNewSeries();
+}
+
+function recomputeBundlePrice() {
+    if (activeConSetup == 'next')
+        return next.recomputeBundlePrice();
+
+    current.recomputeBundlePrice();
+}
+
+function enterPressedPrice(event) {
+    if (event.key === 'Enter') {
+        let field = event.target.id;
+        if (field.startsWith("EMLTS") && field.endsWith("_Price")) {
+            let index = field.substring(5, 6);
+            let newIndex = "EMLTS" + (Number(index) + 1) + "_Price";
+            let newFocus = document.getElementById(newIndex);
+            if (newFocus) {
+                newFocus.focus()
+            } else {
+                console.log("No next field to focus on, but enter key pressed on " + event.target.id + " for " + newIndex)
+            }
+            ;
+        }
+    }
 }

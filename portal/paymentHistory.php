@@ -166,7 +166,7 @@ portalPageInit('paymentHistory', $info,
     var membershipsPurchased = <?php echo json_encode($memberships); ?>;
 </script>
 <?php
-draw_recieptModal();
+draw_recieptModal('paymentHistory');
 $noPayments = true;
 
 $totalDueFormatted = '';
@@ -188,7 +188,7 @@ if ($activePaymentPlans > 0) {
         <div class='col-sm-12'><h1 class="size-h3">Payment Plans for this account:</h1></div>
     </div>
     <?php
-    outputCustomText('main/plan');
+    outputCustomText('main/plans');
     drawPaymentPlans($info, $paymentPlansData, false);
 ?>
     <div class='row mt-4'>
