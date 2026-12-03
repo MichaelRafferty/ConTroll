@@ -51,6 +51,9 @@
 # Major changes by application:
 * All Applicatiomns
    * Support for adding an Emergency Contact field to the profile
+   * Support for inclusive (price includes tax (VAT style)) and exclusive (tax is added to the price (Sales Tax))
+   * Better highlighting of people with issues in their accounts (Ban, Deceased)
+   * Use of the common Receipt Format and Library
 
 ## ConTroll: (Administrative Back End to the system)
 * Additional options on registration list
@@ -60,17 +63,30 @@
    * Use of GL Codes is now a select pulldown in other tabs
 * Some reports have been moved to the General Reports tab to allow more users access to them
 * One off conventions can see members as well as registrations in Reg Lookup
+* Move of price breaks into a sub table/screen of the membership configuration
+* More "Override Validation Checks" buttons to allow saving data even with missing fields
+* Re-assign badge type in free badges until printed
+* Reg-admin can assign rollover volunteer and volunteer in free badges
+* Finance tabs for GL configuration and assignments
+* Numerous improvements to Exhibitor Pages
+* Art Control - Cleanup of Print row duplication issue
 
 ## Portal:
 * Ages limits for access to and paying for memberships are now supported in the portal.
+* Improved handling of pay selected memberships
+* Highlighting managed people with issues and locking access to changing them
+* Better handling of "expired" memberships (those which are not paid and are past their price break end date)
 
 ## Atcon:
-* Support for rounding in square and stripe
+* Support for cash rounding in square and stripe
    * Square via the OrderRoundingAdjustment field of the order
    * Stripe via a metadata value on the payment record
    * Rounding amount is maintained in the transaction table
    * Payment is the actual amount paid
 * Support for auto polling the terminal for completion of the payment
+* Support for Stripe Terminals
+* Better barcode scanner support in Art Show Cashier and Art Inventory
+* Addition of Alternate Art Item Pickup People assignment
 
 ## Exhibitor (Artist/Vendor/Exhibitor/Fan Portals)
 * Addition of overrides of the logos on a per portal basis
