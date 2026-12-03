@@ -181,26 +181,24 @@ ALTER TABLE memListDates ADD CONSTRAINT FOREIGN KEY mldate_glt(glNum) REFERENCES
 -- now select what goes into it
 INSERT INTO memListDates(memid, glNum, price, startdate, enddate)
 WITH lowestdates AS (
-    SELECT conid, memCategory, memType, memAge, label, REGEXP_REPLACE(notes, '^[0-9, ]+/', '') AS newnotes,
+    SELECT conid, memCategory, memType, memAge, label, REGEXP_REPLACE(IFNULL(notes, ''), '^[0-9, ]+/', '') AS newnotes,
            `online`, atcon, badgeLabel, min(startdate) as startdate
     FROM memList
     GROUP by conid, memCategory, memType, memAge, label, newnotes,
              `online`, atcon, badgeLabel
 ), mastermids AS (
     SELECT m.id, m.conid, m.memCategory, m.memType, m.memAge, m.label,
-           REGEXP_REPLACE(m.notes, '^[0-9, ]+/', '') AS newnotes, m.online, m.atcon, m.badgeLabel, m.startdate
+           REGEXP_REPLACE(IFNULL(m.notes,''), '^[0-9, ]+/', '') AS newnotes, m.online, m.atcon, m.badgeLabel, m.startdate
     FROM memList m
-             JOIN lowestdates md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
-                                    m.memAge = md.memAge AND m.label = md.label AND md.newnotes = REGEXP_REPLACE(m.notes, '^[0-9, ]+/', '')
-        AND m.online = md.online AND
-                                    m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND m.startdate = md.startdate
+    JOIN lowestdates md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
+        m.memAge = md.memAge AND m.label = md.label AND md.newnotes = REGEXP_REPLACE(IFNULL(m.notes, ''), '^[0-9, ]+/', '') AND
+        m.online = md.online AND m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND m.startdate = md.startdate
 )
 SELECT md.id, m.glNum, m.price, m.startdate, m.enddate
 FROM memList m
-         JOIN mastermids md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
-                               m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND
-                               m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND
-                               REGEXP_REPLACE(m.notes, '^[0-9, ]+/', '') = md.newnotes
+JOIN mastermids md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
+    m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND
+    REGEXP_REPLACE(IFNULL(m.notes,''), '^[0-9, ]+/', '') = md.newnotes
 ORDER BY id, startdate, enddate;
 
 UPDATE memListDates m
@@ -220,29 +218,27 @@ CREATE TABLE memListMap (
 INSERT INTO memListMap(oldMemId, newMemId, newMdId)
 WITH lowestdates AS (
     SELECT conid, memCategory, memType, memAge, label, `online`, atcon, badgeLabel,
-           min(startdate) as startdate, REGEXP_REPLACE(notes, '^[0-9, ]+/', '') AS newnotes
+           min(startdate) as startdate, REGEXP_REPLACE(IFNULL(notes,''), '^[0-9, ]+/', '') AS newnotes
     FROM memList
     GROUP by conid, memCategory, memType, memAge, label, `online`, atcon, badgeLabel, newnotes
 ), memListcomp AS (
     SELECT m.id, m.conid, m.memCategory, m.memType, m.memAge, m.label, m.online, m.atcon, m.badgeLabel,
-           REGEXP_REPLACE(m.notes, '^[0-9, ]+/', '') AS newnotes, m.startdate, m.enddate
+           REGEXP_REPLACE(IFNULL(m.notes,''), '^[0-9, ]+/', '') AS newnotes, m.startdate, m.enddate
     FROM memList m
 ), mastermids AS (
     SELECT m.id, m.conid, m.memCategory, m.memType, m.memAge, m.label, m.online, m.atcon, m.badgeLabel,
            m.newnotes, m.startdate, m.enddate
     FROM memListComp m
-             JOIN lowestdates md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
-                                    m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND
-                                    m.newnotes = md.newnotes AND
-                                    m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND m.startdate = md.startdate
+    JOIN lowestdates md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
+        m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND m.newnotes = md.newnotes AND
+        m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND m.startdate = md.startdate
 ), full AS (
     SELECT m.id AS oldMemId, md.id AS newMemId, mld.id AS newMdId, md.newnotes
     FROM memList m
-             JOIN mastermids md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
-                                   m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND
-                                   m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND
-                                   REGEXP_REPLACE(m.notes, '^[0-9, ]+/', '') = md.newnotes
-             JOIN memListDates mld WHERE md.id = mld.memId AND mld.startDate = md.startDate AND mld.enddate = md.enddate
+    JOIN mastermids md ON md.conid = m.conid AND md.memCategory = m.memCategory AND m.memType = md.memType AND
+        m.memAge = md.memAge AND m.label = md.label AND m.online = md.online AND m.atcon = md.atcon AND m.badgeLabel = md.badgeLabel AND
+        REGEXP_REPLACE(IFNULL(m.notes,''), '^[0-9, ]+/', '') = md.newnotes
+    JOIN memListDates mld WHERE md.id = mld.memId AND mld.startDate = md.startDate AND mld.enddate = md.enddate
 )
 SELECT oldMemId, newMemId, newMdId
 FROM full m
