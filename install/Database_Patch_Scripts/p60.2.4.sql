@@ -264,8 +264,6 @@ UPDATE regHistory
 JOIN memListMap mlm ON regHistory.memId = mlm.oldMemId
 SET memId = mlm.newMemId, mldId = mlm.newMdId;
 
-DROP TABLE IF EXISTS memListMap;
-
 -- now clean up old fields and memList rows with no memListDates
 DELETE memList
 FROM memList
