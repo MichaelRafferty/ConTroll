@@ -11,10 +11,10 @@
 
 DROP TABLE IF EXISTS `oauthAccessTokens`;
 CREATE TABLE `oauthAccessTokens` (
-  `id` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
+  `id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `userId` int DEFAULT NULL,
-  `clientId` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
-  `scopes` varchar(512) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `clientId` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `scopes` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `expiresAt` datetime NOT NULL,
   `revoked` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),

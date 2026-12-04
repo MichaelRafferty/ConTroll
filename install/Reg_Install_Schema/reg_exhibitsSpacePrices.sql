@@ -15,8 +15,7 @@ CREATE TABLE `exhibitsSpacePrices` (
   `spaceId` int NOT NULL,
   `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `description` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `glNum` varchar(16) COLLATE utf8mb4_general_ci DEFAULT NULL,
-  `glLabel` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `glNum` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `units` decimal(4,2) DEFAULT '1.00',
   `price` decimal(8,2) NOT NULL,
   `includedMemberships` int NOT NULL DEFAULT '0',
@@ -24,7 +23,8 @@ CREATE TABLE `exhibitsSpacePrices` (
   `requestable` tinyint DEFAULT '1',
   `sortorder` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
-  KEY `esp_exhibitsspaceid_fk` (`spaceId`)
+  KEY `esp_exhibitsspaceid_fk` (`spaceId`),
+  KEY `esp_gl` (`glNum`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
