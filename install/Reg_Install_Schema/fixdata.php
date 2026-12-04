@@ -41,16 +41,18 @@ function clean_data($fname, $lines) : void {
 
         if (str_contains($line, 'ALTER TABLE')) {
             $line = preg_replace('/^\/\*!\d+ (.*) *\*\/;$/', '$1;', $line);
+            $line = str_replace('KEYS ;', 'KEYS;', $line);
             if (str_contains($fname, "data_controll")) {
                 if (str_contains($line, "ENABLE"))
                     $newsql[] = "SET FOREIGN_KEY_CHECKS = 1;";
-                else
+                else if (str_contains($line, 'DISABLE'))
                     $newsql[] = "SET FOREIGN_KEY_CHECKS = 0;";
             }
         } else if (str_starts_with($line, '/*!')) {
             // skip comment lines
             continue;
         } else if (str_starts_with($line, 'INSERT INTO ')) {
+            $line = str_replace(" VALUES ", " VALUES\n", $line);
             $line = str_replace('),(', "),\n(", $line);
         }
 
