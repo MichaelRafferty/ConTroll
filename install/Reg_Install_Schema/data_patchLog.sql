@@ -4,6 +4,7 @@
 -- ------------------------------------------------------
 -- Server version	8.0.40
 
+
 --
 -- Dumping data for table `patchLog`
 --
@@ -65,6 +66,10 @@ INSERT INTO `patchLog` VALUES
 (56,'art, portal, et al','2026-02-24 17:26:37'),
 (57,'Release 2.1 Portal and other changes','2026-04-18 18:08:37'),
 (58,'Release 2.2 Artshow and other changes','2026-06-11 17:43:57'),
-(59,'Release 2.3 Stripe, Finance, Exhibitor and other changes','2026-08-23 15:00:01');
+(59,'Release 2.3 Stripe, Finance, Exhibitor and other changes','2026-08-23 15:00:01'),
+(60,'Release 2.4','2026-12-03 15:00:33');
 ALTER TABLE `patchLog` ENABLE KEYS;
 UNLOCK TABLES;
+
+
+-- Dump completed on 2026-12-04 12:04:20

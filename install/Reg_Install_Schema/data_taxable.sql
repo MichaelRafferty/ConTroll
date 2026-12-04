@@ -4,6 +4,7 @@
 -- ------------------------------------------------------
 -- Server version	8.0.40
 
+
 --
 -- Dumping data for table `taxable`
 --
@@ -22,3 +23,6 @@ INSERT INTO `taxable` VALUES
 ('vendorSpace','Vendor Space','N',60);
 ALTER TABLE `taxable` ENABLE KEYS;
 UNLOCK TABLES;
+
+
+-- Dump completed on 2026-12-04 12:04:21

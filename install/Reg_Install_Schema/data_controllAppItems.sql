@@ -4,11 +4,13 @@
 -- ------------------------------------------------------
 -- Server version	8.0.40
 
+
 --
 -- Dumping data for table `controllAppItems`
 --
 
 LOCK TABLES `controllAppItems` WRITE;
+SET FOREIGN_KEY_CHECKS = 0;
 ALTER TABLE `controllAppItems` DISABLE KEYS;
 INSERT INTO `controllAppItems` VALUES
 ('controll','emails','comeback','html','Custom Text for the html comeback email - not registered insert into past few years'),
@@ -170,6 +172,8 @@ INSERT INTO `controllAppItems` VALUES
 ('portal','cart','main','cart','Just brelow step 4 (cart) and ahead of the HR (rule line)'),
 ('portal','cart','main','memberships','Just after the Step 4 header'),
 ('portal','cart','main','top','The top of the page/section'),
+('portal','email','donation','html','HTML portion of Donation acknowledgement Email'),
+('portal','email','donation','text','Text portion of Donation acknowledgement Email'),
 ('portal','index','main','bottom','The bottom of the page/section'),
 ('portal','index','main','multiple','Juat after the this email has multiple membership accounts'),
 ('portal','index','main','notloggedin','Text to show if not logged in and not returned from auth link for no account'),
@@ -179,20 +183,28 @@ INSERT INTO `controllAppItems` VALUES
 ('portal','index','profile','top','Create new account profile before profile data'),
 ('portal','membershipHistory','main','bottom','The bottom of the page/section'),
 ('portal','membershipHistory','main','top','The top of the page/section'),
-('portal','portal','main','beforePayment','Custom Text just above the make payment button'),
+('portal','paymentHistory','main','plans','Directly below the payment plans, if any'),
+('portal','paymentHistory','main','purchased','Just after the purchased header'),
 ('portal','portal','main','afterPayment','Custom Text just below the make payment button'),
+('portal','portal','main','beforePayment','Custom Text just above the make payment button'),
 ('portal','portal','main','bottom','The bottom of the page/section'),
 ('portal','portal','main','changeEmail','Bottom of change email address portal'),
 ('portal','portal','main','people','Just after the people managed header'),
 ('portal','portal','main','plan','Just after the plan header'),
-('portal','portal','main','purchased','Just aqfter the purchased header'),
 ('portal','portal','main','purchOthers','Custom Text for You have unpaid purchases for you by others section'),
 ('portal','portal','main','top','The top of the page/section'),
+('portal','portal','paymentDue','after','Bottom of the Payment Due Modal'),
+('portal','portal','paymentDue','before','Top of the Payment Due Modal'),
 ('profile','all','conroles','footer','footer after con roles in edit profile'),
 ('profile','all','conroles','header','header before con roles in edit profile'),
 ('profile','all','interests','footer','footer after interests in edit profile'),
 ('profile','all','interests','header','header before interests in edit profile'),
 ('profile','all','policies','footer','footer after policies in edit profile'),
-('profile','all','policies','header','header before policies in edit profile');
+('profile','all','policies','header','header before policies in edit profile'),
+('profile','profile','profile','emergencyContact','Info block for emergency Contact');
+SET FOREIGN_KEY_CHECKS = 1;
 ALTER TABLE `controllAppItems` ENABLE KEYS;
 UNLOCK TABLES;
+
+
+-- Dump completed on 2026-12-04 12:04:19
