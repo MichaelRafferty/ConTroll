@@ -43,9 +43,9 @@ function clean_data($fname, $lines) : void {
             $line = preg_replace('/^\/\*!\d+ (.*) *\*\/;$/', '$1;', $line);
             if (str_contains($fname, "data_controll")) {
                 if (str_contains($line, "ENABLE"))
-                    $newsql[] = "SET FOREIGN_KEY_CHECKS = 0;";
-                else
                     $newsql[] = "SET FOREIGN_KEY_CHECKS = 1;";
+                else
+                    $newsql[] = "SET FOREIGN_KEY_CHECKS = 0;";
             }
         } else if (str_starts_with($line, '/*!')) {
             // skip comment lines
