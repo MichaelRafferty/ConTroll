@@ -643,7 +643,6 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                     $netAmount = taxInclusiveAdjust($spaceType, $amount);
                 else
                     $netAmount = $amount;
-                $results['badges'][$ord]['netAmount'] = $netAmount;
 
                 $item = new OrderLineItem([
                     'itemType' => OrderLineItemItemType::Item->value,
