@@ -114,7 +114,7 @@ $regionYearR->free();
 // get current exhibitor information
 $exhibitorQ = <<<EOS
 SELECT exhibitorId, artistName, exhibitorName, exhibitorEmail, website, description, addr, addr2, city, state, zip, perid, newperid, salesTaxId,
-       contactEmail, contactName, ey.mailin
+       contactEmail, contactName, ey.mailin, exhibitorPhone
 FROM exhibitors e
 JOIN exhibitorYears ey ON e.id = ey.exhibitorId
 WHERE e.id=? AND ey.conid = ?;
@@ -166,7 +166,7 @@ $additionalMembershipsComputed = 0;
 $spaces = [];
 $mailIn = [];
 while ($space =  $spaceR->fetch_assoc()) {
-    var_error_log($space);
+    labeled_error_log("spaceOrder-space", $space);
     $spaces[$space['spaceId']] = $space;
     $spacePriceComputed += $space['approved_price'];
     $includedMembershipsComputed = max($includedMembershipsComputed, $space['includedMemberships']);
@@ -196,10 +196,10 @@ $region['additionalMemberships'] = $additionalMembershipsComputed;
 
 $membership_fields = array('fname' => 1, 'mname' => 0, 'lname' => 1, 'suffix' => 0, 'legalName' => 0,
     'addr' => 1, 'addr2' => 0, 'city' => 1, 'state' => 1, 'zip' => 1, 'country' => 1,
-    'email1' => 1, 'phone' => 0, 'badge_name' => 0, 'badgeNameL2' =>  0, 'age' => 1);
+    'email' => 1, 'phone' => 0, 'badge_name' => 0, 'badgeNameL2' =>  0, 'age' => 1);
 $membership_names = array('fname' => 'First Name', 'mname' => 'Middle Name', 'lname' => 'Last Name', 'legalName' => 'Legal Name', 'suffix' => 'Suffix',
     'addr' => 'Address Line 1', 'addr2' => 'Company/Address Line 2', 'city' => 'City', 'state' => 'State/Province', 'zip' => 'Zip Code/Postal Code',
-    'country' => 'Country', 'email1' => 'Email Address', 'phone' => 'Phone Number', 'badge_name' => 'Badge Name', 'badgeNameL2' => 'Badge Line 2',
+    'country' => 'Country', 'email' => 'Email Address', 'phone' => 'Phone Number', 'badge_name' => 'Badge Name', 'badgeNameL2' => 'Badge Line 2',
     'age' => 'Age');
 
 if ($required == 'addr') {
@@ -243,7 +243,7 @@ for ($num = 0; $num < $includedMembershipsMax; $num++) {
                 $allrequired = false;
             }
         }
-        if ($field == 'email1') {
+        if ($field == 'email') {
             // add to email addresses
             if ($nonefound == false && $val != '')
                 $email_addresses[$postfield] = "Included Membership $num Email";
@@ -457,15 +457,17 @@ $results = array(
 $response['orderResults'] = $results;
 
 //log requested badges
-logWrite(array('Title' => 'Pre cc_makeOrder', 'con' => $conid, $portalName => $exhibitor, 'region' => $region, 'spaces' => $spaces,
-    'trans' => $transId, 'results' => $results, 'request' => $badges));
+labeled_logWrite('spaceOrder-build order request',
+    array('con' => $conid, $portalName => $exhibitor, 'region' => $region, 'spaces' => $spaces, 'trans' => $transId, 'results' => $results,
+        'request' => $badges));
 
 // end compute, create the order if there is something to pay
 if ($totprice > 0) {
     $rtn = cc_buildOrder($results, true, $ccLocation);
     if ($rtn == null) {
         // note there is no reason cc_buildOrder will return null, it calls ajax returns directly and doesn't come back here on issues, but this is just in case
-        logWrite(array ('con' => $condata['name'], 'trans' => $transId, 'error' => 'Order unable to be created'));
+        labeled_logWrite('spaceOrder/cc_buildOrder returned null',
+            array ('con' => $condata['name'], 'trans' => $transId, 'error' => 'Order unable to be created'));
 
         // because this will retry once the issue is corrected, the newperson records and memberships need to be deleted.  it's all in $badgeResults
         cleanupRegs($badgeResults);
@@ -473,7 +475,8 @@ if ($totprice > 0) {
         exit();
     }
     $order = $rtn['order'];
-    logWrite(array('status'=> 'order create', 'con' => $condata['name'], 'trans' => $transId, 'ccrtn' => $rtn));
+    labeled_logWrite('spaceOrder-order',
+        array('status'=> 'order create', 'con' => $condata['name'], 'trans' => $transId, 'ccrtn' => $rtn));
     $referenceId = $transId . '-' . 'pay-' . time();
     $results = array(
         'source' => $portalType,
@@ -550,7 +553,7 @@ function buildBadge($fields, $type, $index, $region, $conid, $transId, $portalNa
         $legalName = trim($badge['fname']  . ($badge['mname'] == '' ? ' ' : ' ' . $badge['mname'] . ' ' ) . $badge['lname'] . ' ' . $badge['suffix']);
     }
 
-    $value_arr = array($badge['lname'], $badge['mname'], $badge['fname'], $badge['suffix'], $legalName, $badge['email1'], $badge['phone'],
+    $value_arr = array($badge['lname'], $badge['mname'], $badge['fname'], $badge['suffix'], $legalName, $badge['email'], $badge['phone'],
         $badge['badge_name'], $badge['badgeNameL2'],
         $badge['addr'], $badge['addr2'], $badge['city'], $badge['state'], $badge['zip'], $badge['country'],
         $badge['contact'], $badge['share'], $badge['age'], $conid, $managedByNew);

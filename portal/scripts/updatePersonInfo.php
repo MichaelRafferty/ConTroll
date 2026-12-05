@@ -98,8 +98,7 @@ if (array_key_exists('age', $person)) {
 
 // temporary diagnostic, why are the other fields found and country is not found sometimes. (Rarely)
 if ($person['country'] == NULL || $person['country'] == '') {
-    error_log("Country missing on this post:");
-    var_error_log($_POST);
+    labeled_error_log("updatePersonalInfo-Country missing on this post", $_POST);
     //$person['country'] = 'USA'; // and force it to use as the default.
 }
 
@@ -149,11 +148,16 @@ $id = $currentPersonType . $currentPerson;
 $portalProfileChecked[$id] = 1;
 setSessionVar('portalProfileChecked', $portalProfileChecked);
 
+// now update the session if this is the person logged in and their age changed
+if ($currentPerson == $personId && $currentPersonType == $personType) {
+    setSessionVar('idAge', $ageType);
+}
+
 $response['rows_upd'] = $rows_upd;
 $response['status'] = 'success';
 $response['logmessage'] = $message;
 $response['message'] = 'Information successfully updated';
 logInit($log['reg']);
-logWrite($response);
+labeled_logWrite('p/updatePersonInfo-response', $response);
 
 ajaxSuccess($response);
