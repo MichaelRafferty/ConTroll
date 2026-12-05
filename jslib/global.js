@@ -268,7 +268,7 @@ function toDBdate(datestr) {
 
 window.onerror = (message, source, lineno, colno, error) => {
     if (lineno == 0 && colno == 0) {
-        console.error(type + ': ' + message + ' from ' + source);
+        console.error('error: ' + message + ' from ' + source);
         return true;
     }
     logConTrollJSError({
