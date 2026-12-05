@@ -4,12 +4,13 @@
 -- ------------------------------------------------------
 -- Server version	8.0.40
 
+
 --
 -- Dumping data for table `controllAppSections`
 --
 
-SET FOREIGN_KEY_CHECKS = 0;
 LOCK TABLES `controllAppSections` WRITE;
+SET FOREIGN_KEY_CHECKS = 0;
 ALTER TABLE `controllAppSections` DISABLE KEYS;
 INSERT INTO `controllAppSections` VALUES
 ('controll','emails','comeback','Comeback Email - Not bought a membership for a few years'),
@@ -39,18 +40,25 @@ INSERT INTO `controllAppSections` VALUES
 ('portal','cart','interests','data entry forms related to interests'),
 ('portal','cart','main','main body of the addUpgrade page'),
 ('portal','cart','portalForms','data entry forms shared with the portal page'),
+('portal','email','donation','Donation Thank you Email'),
 ('portal','index','loginItems','data entry for the login page'),
 ('portal','index','main','main body of the login page'),
 ('portal','index','portalForms','data entry forms shared with the portal page'),
 ('portal','index','profile','Profile section of add new account on login'),
 ('portal','membershipHistory','main','main body of the membership history page'),
+('portal','paymentHistory','main','Only Page Section'),
 ('portal','portal','interests','data entry forms related to interests'),
 ('portal','portal','main','main body of the portal home page'),
+('portal','portal','paymentDue','Payment Due Modal'),
 ('portal','portal','paymentPlamns','data entry forms related to payment plans'),
 ('portal','portal','portalForm','data entry forms used by the portal page'),
 ('profile','all','conroles','In profiles, convention roles section'),
 ('profile','all','interests','In profiles, interests section'),
-('profile','all','policies','In profiles, policies section');
+('profile','all','policies','In profiles, policies section'),
+('profile','profile','profile','Information Block for Profile Fields');
+SET FOREIGN_KEY_CHECKS = 1;
 ALTER TABLE `controllAppSections` ENABLE KEYS;
 UNLOCK TABLES;
-SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- Dump completed on 2026-12-04 12:04:21

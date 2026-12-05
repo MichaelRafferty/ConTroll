@@ -91,7 +91,7 @@ if ($tablename != 'none') {
 
 }
 switch ($tablename) {
-    case 'none';
+    case 'none':
         break;
     case 'regionTypes':
         // check for required fields

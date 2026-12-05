@@ -129,17 +129,7 @@ while ($glR = $glQ->fetch_assoc()) {
 $glQ->free();
 
 $response['mbrGLList'] = $gl;
-
-[$gl, $glNums, $glLabels] = getGL();
-
-// build gl list select options
-$glEditorList = [];
-$glEditorList[''] = 'No GL Assigned';
-$glNumSelect = '<option value="">No GL assigned</option>' . PHP_EOL;
-foreach ($glLabels as $glNum => $glLabel) {
-    $glNumSelect .= '<option value="' . $glNum . '">' . $glNum . ': ' . $glLabel . '</option>';
-    $glEditorList[$glNum] = "$glNum: $glLabel";
-}
+[$gl, $glNums, $glLabels, $glNumSelect, $glEditorList] = getGL();
 $response['gl'] = $gl;
 $response['glEditorList'] = $glEditorList;
 $response['glNumSelect'] = $glNumSelect;

@@ -1,6 +1,9 @@
+ALTER TABLE memListDates ADD CONSTRAINT `memListDates_ibfk_1` FOREIGN KEY (`memId`) REFERENCES `memList` (`id`) ON UPDATE CASCADE;
+ALTER TABLE memListDates ADD CONSTRAINT `memListDates_ibfk_2` FOREIGN KEY (`glNum`) REFERENCES `gl` (`glNum`) ON UPDATE CASCADE;
 ALTER TABLE oauthRefreshTokens ADD CONSTRAINT `fk_refresh_token_access` FOREIGN KEY (`accessTokenId`) REFERENCES `oauthAccessTokens` (`id`) ON UPDATE CASCADE;
 ALTER TABLE taxList ADD CONSTRAINT `taxC_conid` FOREIGN KEY (`conid`) REFERENCES `conlist` (`id`) ON UPDATE CASCADE;
 ALTER TABLE taxList ADD CONSTRAINT `taxC_perinfo` FOREIGN KEY (`updatedBy`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
+ALTER TABLE taxList ADD CONSTRAINT `taxList_ibfk_1` FOREIGN KEY (`glNum`) REFERENCES `gl` (`glNum`) ON UPDATE CASCADE;
 ALTER TABLE oauthAuthCodes ADD CONSTRAINT `fk_auth_codes_clients` FOREIGN KEY (`clientId`) REFERENCES `oauthClients` (`clientId`) ON UPDATE CASCADE;
 ALTER TABLE artshowAltPickupAuth ADD CONSTRAINT `app_bidder` FOREIGN KEY (`bidderPerid`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
 ALTER TABLE artshowAltPickupAuth ADD CONSTRAINT `app_deactuser` FOREIGN KEY (`deactivatedBy`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
@@ -32,6 +35,7 @@ ALTER TABLE reg ADD CONSTRAINT `reg_complete_fk` FOREIGN KEY (`complete_trans`) 
 ALTER TABLE reg ADD CONSTRAINT `reg_conid_fk` FOREIGN KEY (`conid`) REFERENCES `conlist` (`id`) ON UPDATE CASCADE;
 ALTER TABLE reg ADD CONSTRAINT `reg_coupon_fk` FOREIGN KEY (`coupon`) REFERENCES `coupon` (`id`) ON UPDATE CASCADE;
 ALTER TABLE reg ADD CONSTRAINT `reg_create_trans_fk` FOREIGN KEY (`create_trans`) REFERENCES `transaction` (`id`) ON UPDATE CASCADE;
+ALTER TABLE reg ADD CONSTRAINT `reg_ibfk_1` FOREIGN KEY (`mldId`) REFERENCES `memListDates` (`id`) ON UPDATE CASCADE;
 ALTER TABLE reg ADD CONSTRAINT `reg_memId_fk` FOREIGN KEY (`memId`) REFERENCES `memList` (`id`) ON UPDATE CASCADE;
 ALTER TABLE reg ADD CONSTRAINT `reg_newperid_fk` FOREIGN KEY (`newperid`) REFERENCES `newperson` (`id`) ON UPDATE CASCADE;
 ALTER TABLE reg ADD CONSTRAINT `reg_perid_fk` FOREIGN KEY (`perid`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
@@ -68,7 +72,9 @@ ALTER TABLE atcon_user ADD CONSTRAINT `atcon_user_conid_fk` FOREIGN KEY (`conid`
 ALTER TABLE atcon_user ADD CONSTRAINT `atcon_user_perid_fk` FOREIGN KEY (`perid`) REFERENCES `perinfo` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE interests ADD CONSTRAINT `interests_ibfk_1` FOREIGN KEY (`updateBy`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
 ALTER TABLE exhibitsSpaces ADD CONSTRAINT `es_exhibitsRegionYears_fk` FOREIGN KEY (`exhibitsRegionYear`) REFERENCES `exhibitsRegionYears` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE exhibitsSpaces ADD CONSTRAINT `exhibitsSpaces_ibfk_1` FOREIGN KEY (`glNum`) REFERENCES `gl` (`glNum`) ON UPDATE CASCADE;
 ALTER TABLE exhibitsSpacePrices ADD CONSTRAINT `esp_exhibitsspaceid_fk` FOREIGN KEY (`spaceId`) REFERENCES `exhibitsSpaces` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE exhibitsSpacePrices ADD CONSTRAINT `exhibitsSpacePrices_ibfk_1` FOREIGN KEY (`glNum`) REFERENCES `gl` (`glNum`) ON UPDATE CASCADE;
 ALTER TABLE user_auth ADD CONSTRAINT `user_auth_auth_id_fk` FOREIGN KEY (`auth_id`) REFERENCES `auth` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE user_auth ADD CONSTRAINT `user_auth_user_id_fk` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE memList ADD CONSTRAINT `memList_conid_fk` FOREIGN KEY (`conid`) REFERENCES `conlist` (`id`) ON UPDATE CASCADE;
@@ -76,6 +82,7 @@ ALTER TABLE memList ADD CONSTRAINT `memList_memAge_fk` FOREIGN KEY (`conid`, `me
 ALTER TABLE memList ADD CONSTRAINT `memList_memCategory_fk` FOREIGN KEY (`memCategory`) REFERENCES `memCategories` (`memCategory`) ON UPDATE CASCADE;
 ALTER TABLE memList ADD CONSTRAINT `memList_memType_fk` FOREIGN KEY (`memType`) REFERENCES `memTypes` (`memType`) ON UPDATE CASCADE;
 ALTER TABLE payorPlanPayments ADD CONSTRAINT `ppp_payorplanid_fk` FOREIGN KEY (`payorPlanId`) REFERENCES `payorPlans` (`id`);
+ALTER TABLE gl ADD CONSTRAINT `gl_updatedby` FOREIGN KEY (`updateBy`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
 ALTER TABLE coupon ADD CONSTRAINT `coupon_conid_fk` FOREIGN KEY (`conid`) REFERENCES `conlist` (`id`) ON UPDATE CASCADE;
 ALTER TABLE coupon ADD CONSTRAINT `coupon_createby_fk` FOREIGN KEY (`createBy`) REFERENCES `perinfo` (`id`) ON UPDATE CASCADE;
 ALTER TABLE coupon ADD CONSTRAINT `coupon_memid_fk` FOREIGN KEY (`memId`) REFERENCES `memList` (`id`) ON UPDATE CASCADE;
@@ -111,6 +118,7 @@ ALTER TABLE exhibitsRegionYears ADD CONSTRAINT `ery_conlist_fk` FOREIGN KEY (`co
 ALTER TABLE exhibitsRegionYears ADD CONSTRAINT `ery_exhibitsRegion_fk` FOREIGN KEY (`exhibitsRegion`) REFERENCES `exhibitsRegions` (`id`) ON UPDATE CASCADE;
 ALTER TABLE exhibitsRegionYears ADD CONSTRAINT `ery_memList_a` FOREIGN KEY (`additionalMemId`) REFERENCES `memList` (`id`) ON UPDATE CASCADE;
 ALTER TABLE exhibitsRegionYears ADD CONSTRAINT `ery_memList_i` FOREIGN KEY (`includedMemId`) REFERENCES `memList` (`id`) ON UPDATE CASCADE;
+ALTER TABLE exhibitsRegionYears ADD CONSTRAINT `exhibitsRegionYears_ibfk_1` FOREIGN KEY (`glNum`) REFERENCES `gl` (`glNum`) ON UPDATE CASCADE;
 ALTER TABLE oauthAccessTokens ADD CONSTRAINT `fk_access_tokens_clients` FOREIGN KEY (`clientId`) REFERENCES `oauthClients` (`clientId`) ON UPDATE CASCADE;
 ALTER TABLE artItems ADD CONSTRAINT `artItems_conid_fk` FOREIGN KEY (`conid`) REFERENCES `conlist` (`id`) ON UPDATE CASCADE;
 ALTER TABLE artItems ADD CONSTRAINT `artItems_exhibitorRegionYear_fk` FOREIGN KEY (`exhibitorRegionYearId`) REFERENCES `exhibitorRegionYears` (`id`) ON UPDATE CASCADE;

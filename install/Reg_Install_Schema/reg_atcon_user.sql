@@ -14,8 +14,8 @@ CREATE TABLE `atcon_user` (
   `id` int NOT NULL AUTO_INCREMENT,
   `perid` int DEFAULT NULL,
   `conid` int DEFAULT NULL,
-  `passwd` varchar(256) COLLATE utf8mb4_general_ci DEFAULT NULL,
-  `userhash` varchar(256) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `passwd` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `userhash` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `atcon_user_conid_fk` (`conid`),
   KEY `atcon_user_perid_fk` (`perid`)

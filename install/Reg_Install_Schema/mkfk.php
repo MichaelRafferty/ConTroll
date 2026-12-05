@@ -1,4 +1,5 @@
 <?php
+// Make the foreign key and routine files from the reg_ sql files in the current directort
 // process the current directory
 $dir = new DirectoryIterator('.');
 $fks = [];
@@ -9,29 +10,28 @@ foreach ($dir as $entry) {
 	if (!$entry->isFIle())
 		continue;
 	$fname = $entry->getFileName();
-    if ($fname == 'zz_foreign_keys.sql' || $fname == 'create_reg_schema.sql')
+    // skip the manufactured files zz_
+    if (str_starts_with($fname, 'zz_'))
         continue;
-
+    // this only processes table files, skip data files
+    if (str_starts_with($fname, 'data_'))
+        continue;
+    // and lastly if its not SQL, its not ours to fix
 	if (!str_ends_with($fname, '.sql'))
 		continue;
 
     echo "$fname:\n";
     $lines = file($fname);
     $localname = pathinfo($fname, PATHINFO_FILENAME);
-
     if ($localname == 'reg_routines') {
         strip_creator($localname, $lines);
-    } else if (str_starts_with($fname, 'data_')) {
-        if ($fname != 'data_zzTxt.sal') {
-            clean_data($localname, $lines);
-        }
     } else {
         strip_fk($localname, $lines);
     }
 }
 file_put_contents('zz_foreign_keys.sql', implode("\n", $fks) . "\n");
 
-function strip_fk($fname, $lines)  {
+function strip_fk($fname, $lines): void {
     global $fks;
     // open the file and loop over each line
     $newsql = [];
@@ -102,7 +102,7 @@ function strip_fk($fname, $lines)  {
     file_put_contents($fname . '.sql', implode("\n", $newsql) . "\n");
 }
 
-function strip_creator($fname, $lines) {
+function strip_creator($fname, $lines): void {
     $in_temp_view = false;
     $newsql = [];
     foreach ($lines as $line) {
@@ -156,28 +156,5 @@ function strip_creator($fname, $lines) {
     rename($fname . '.sql', $fname . '.old');
     if ($fname == 'reg_routines')
         $fname = 'zz_routines';
-    file_put_contents($fname . '.sql', implode("\n", $newsql) . "\n");
-}
-
-function clean_data($fname, $lines)
-{
-    $newsql = [];
-    foreach ($lines as $line) {
-        if (str_starts_with($line, 'CREATE DATABASE')) // this already exists as it's own sql file
-            continue;
-
-        if (str_starts_with($line, 'USE `')) // We are already in the right database
-            continue;
-
-        $line = str_replace("\n", '', $line);
-        if (str_contains($line, 'ALTER TABLE')) {
-            $line = preg_replace('/^\/\*!\d+ (.*) *\*\/;$/', '$1;', $line);
-        } else if (str_starts_with($line, '/*!'))
-            // skip comment lines
-            continue;
-
-        $newsql[] = $line;
-    }
-    rename($fname . '.sql', $fname . '.old');
     file_put_contents($fname . '.sql', implode("\n", $newsql) . "\n");
 }
