@@ -200,7 +200,7 @@ for ($index = 0; $index < COUNT($cart_art); $index++) {
             break;
 
         case 'square':
-            $itemPrice = $matchItem['base_price_money']['amount'];
+            $itemPrice = $matchItem['base_price_money']['amount'] * $matchItem['quantity'];
             $taxAmts = $matchItem['taxAmounts'];
             $money = $itemPrice / $currencyMultiplier;
             $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
