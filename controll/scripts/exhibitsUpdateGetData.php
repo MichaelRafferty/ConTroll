@@ -715,6 +715,12 @@ EOS;
     $exhibitsRegionYears = array();
     $exhibitsRegionYearsR = dbSafeQuery($exhibitsRegionYearsQ, 'i', array($conid));
     while ($year = $exhibitsRegionYearsR->fetch_assoc()) {
+        if ($year['revenueGlNum'] === null)
+            $year['revenueGlNum'] = '';
+        if ($year['glNum'] === null)
+            $year['glNum'] = '';
+        if ($year['mailinGLNum'] === null)
+            $year['mailinGLNum'] = '';
         array_push($exhibitsRegionYears, $year);
     }
     $exhibitsRegionYearsR->free();
@@ -736,6 +742,8 @@ EOS;
     $exhibitsSpaces = array();
     $exhibitsSpacesR = dbSafeQuery($exhibitsSpacesQ, 'i', array($conid));
     while ($area = $exhibitsSpacesR->fetch_assoc()) {
+        if ($area['glNum'] === null)
+            $area['glNum'] = '';
         array_push($exhibitsSpaces, $area);
     }
     $exhibitsSpacesR->free();
@@ -760,6 +768,8 @@ EOS;
     $exhibitsSpacePrices = array();
     $exhibitsSpacePricesR = dbSafeQuery($exhibitsSpacePricesQ, 'i', array($conid));
     while ($price = $exhibitsSpacePricesR->fetch_assoc()) {
+        if ($price['glNum'] === null)
+            $price['glNum'] = '';
         array_push($exhibitsSpacePrices, $price);
     }
     $exhibitsSpacePricesR->free();
