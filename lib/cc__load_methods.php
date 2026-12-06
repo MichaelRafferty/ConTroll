@@ -232,7 +232,6 @@ function cc_mailFeeNotes($fee, $transid): array {
 
         $space['metadata'] = array (
             'version' => $version,
-            'spaceId' => cc__metaval($space['id']),
             'transId' => cc__metaval($transid),
             'glNum' => cc__metaval($glNum),
         );
