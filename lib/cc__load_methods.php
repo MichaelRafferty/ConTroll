@@ -223,7 +223,7 @@ function cc_mailFeeNotes($fee, $transid): array {
 
         $version = 'mif.01';
         if (array_key_exists('glNum', $fee)) {
-            $glNum = $$fee['glNum'];
+            $glNum = $fee['glNum'];
         } else {
             $glNum = '';
         }
