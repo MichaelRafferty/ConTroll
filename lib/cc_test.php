@@ -518,8 +518,6 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 else
                     $netAmount = $amount;
 
-                $results['badges'][$ord]['netAmount'] = $netAmount;
-
                 $item = [
                     'uid' => 'space-' . $spaceId,
                     'name' => mb_substr($itemName, 0, 128),
