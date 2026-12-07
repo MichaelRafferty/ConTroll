@@ -100,6 +100,7 @@ if ($issue['checkoutId'] != '' && $issue['paymentStatus'] != 'COMPLETED' && $iss
     $message .= "got status of " . $checkout['status'] . "<br/>";
     switch ($checkout['status']) {
         case 'CANCELED':
+        case 'canceled':
             // update issue to cancelled.  Need to mark transaction paymentStatus to canceled.
             $updSQL = <<<EOS
 UPDATE transaction
@@ -107,7 +108,12 @@ SET paymentStatus = 'CANCELED'
 WHERE id = ?;
 EOS;
             $numUpd = dbSafeCmd($updSQL, 'i', array ($issue['id']));
-            $message .= $numUpd . ' transaction marked CANCELED due to ' . $checkout['cancel_reason'] . '<br/>';
+            if (array_key_exists('cancel_reason', $checkout))
+                $reason = $checkout['cancel_reason'];
+            else
+                $reason = "Stripe returned canceled";
+
+            $message .= "$numUpd transaction marked CANCELED due to $reason <br/>";
             break;
         case 'PENDING':
         case 'IN_PROGRESS':
