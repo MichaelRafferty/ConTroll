@@ -111,9 +111,9 @@ SELECT er.id, name, description, ownerName, ownerEmail, includedMemId, mi.mdId A
        ery.mailinFee, ery.atconIdBase, ery.mailinIdBase, ery.mailinGLNum
 FROM exhibitsRegionYears ery
 JOIN exhibitsRegions er ON er.id = ery.exhibitsRegion
-LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id
-LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id
-WHERE ery.id = ? AND mi.startDate <= NOW() AND mi.endDate > NOW() AND ma.startDate <= NOW() AND ma.endDate > NOW();
+LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id AND mi.startDate <= NOW() AND mi.endDate > NOW()
+LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id AND ma.startDate <= NOW() AND ma.endDate > NOW()
+WHERE ery.id = ?;
 EOS;
 $regionYearR = dbSafeQuery($regionYearQ, 'i', array($regionYearId));
 if ($regionYearR == false || $regionYearR->num_rows != 1) {
@@ -518,7 +518,7 @@ if ($totprice > 0) {
         'vendor' => $exhibitor,
         'exhibits' => $portalType,
         'counts' => null,
-        'spaces' => $spaces,
+         'spaces' => $spaces,
         'mailInFee' => [$mailIn],
         'price' => $totprice,
         'badges' => $badgeResults,
@@ -577,6 +577,9 @@ return;
 function buildMlist($region, $label, $type) {
     $numSplit = 0;
     $Mlist = [];
+    if ($label == null) // nothing matches a valid membership
+        return $Mlist;
+
     if (str_starts_with($label, 'Bundle: ')) {
         $bQ = <<<EOS
 SELECT id, mdId, price, glNum, label
