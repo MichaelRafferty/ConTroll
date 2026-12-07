@@ -27,5 +27,5 @@ if (isSessionVar('id') && isset($_GET['site'])) {
     header("Location: " . $_GET['site'] . "/index.php?vid=$string");
     exit();
     }
-echo "window.location='/index.php\n";
+echo "window.location='/index.php'\n";
 exit();
