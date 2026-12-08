@@ -97,8 +97,8 @@ SELECT er.id, name, description, ownerName, ownerEmail, includedMemId, mi.mdId A
        ery.mailinFee, ery.atconIdBase, ery.mailinIdBase, ery.id as yearId, ery.mailinGLNum
 FROM exhibitsRegionYears ery
 JOIN exhibitsRegions er ON er.id = ery.exhibitsRegion
-LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id
-LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id
+LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id AND mi.startDate <= NOW() && mi.endDate >= NOW()
+LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id AND ma.startDate <= NOW() && ma.endDate >= NOW()
 WHERE ery.id = ?;
 EOS;
 $regionYearR = dbSafeQuery($regionYearQ, 'i', array($regionYearId));
@@ -108,6 +108,28 @@ if ($regionYearR === false || $regionYearR->num_rows != 1) {
     return;
 }
 $region = $regionYearR->fetch_assoc();
+// if space is a bundle for either included or additional, get the first memId in the bundle to match against
+if (str_starts_with($region['includedLabel'], 'Bundle: ')) {
+    $first = strcspn($region['includedNotes'], ',/');
+    if ($first > 0) {
+        $region['includedMatchMemId'] = substr($region['includedNotes'], 0, $first);
+    } else {
+        $region['includedMatchMemId'] = $region['includedMemId'];
+    }
+} else {
+    $region['includedMatchMemId'] = $region['includedMemId'];
+}
+
+if (str_starts_with($region['additionalLabel'], 'Bundle: ')) {
+    $first = strcspn($region['additionalNotes'], ',/');
+    if ($first > 0) {
+        $region['additionalMatchMemId'] = substr($region['additionalNotes'], 0, $first);
+    } else {
+        $region['additionalMatchMemId'] = $region['additionalMemId'];
+    }
+} else {
+    $region['additionalMatchMemId'] = $region['additionalMemId'];
+}
 $regionYearR->free();
 // ok, now populate the badge info for included and additional, for expanding a bundle
 

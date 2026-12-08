@@ -615,6 +615,7 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
         }
 
         if (array_key_exists('spaces', $results)) {
+            $region = $results['region'];
             foreach ($results['spaces'] as $spaceId => $space) {
                 $itemName = $space['description'] . ' of ' . $space['name'] . ' in ' . $space['regionName'] .
                     ' for ';
@@ -631,9 +632,9 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 $incCount = 0;
                 $addCount = 0;
                 foreach ($results['badges'] as $ord => $badge) {
-                    if ($badge['memId'] == $space['includedMemId'])
+                    if ($badge['memId'] == $region['includedMatchMemId'])
                         $incCount++;
-                    if ($badge['memId'] == $space['additionalMemId'])
+                    if ($badge['memId'] == $region['additionalMatchMemId'])
                         $addCount++;
                 }
                 $notesData = cc_spaceNotes($space, $results['transid'], $incCount, $addCount);

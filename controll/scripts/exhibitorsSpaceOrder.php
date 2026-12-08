@@ -122,6 +122,28 @@ if ($regionYearR == false || $regionYearR->num_rows != 1) {
     return;
 }
 $region = $regionYearR->fetch_assoc();
+// if space is a bundle for either included or additional, get the first memId in the bundle to match against
+if (str_starts_with($region['includedLabel'], 'Bundle: ')) {
+    $first = strcspn($region['includedNotes'], ',/');
+    if ($first > 0) {
+        $region['includedMatchMemId'] = substr($region['includedNotes'], 0, $first);
+    } else {
+        $region['includedMatchMemId'] = $region['includedMemId'];
+    }
+} else {
+    $region['includedMatchMemId'] = $region['includedMemId'];
+}
+
+if (str_starts_with($region['additionalLabel'], 'Bundle: ')) {
+    $first = strcspn($region['additionalNotes'], ',/');
+    if ($first > 0) {
+        $region['additionalMatchMemId'] = substr($region['additionalNotes'], 0, $first);
+    } else {
+        $region['additionalMatchMemId'] = $region['additionalMemId'];
+    }
+} else {
+    $region['additionalMatchMemId'] = $region['additionalMemId'];
+}
 $regionYearR->free();
 
 $includedMlist = buildMlist($region, $region['includedLabel'], 'included');
@@ -160,7 +182,8 @@ $response['exhibitorRegionYear'] = $eryID;
 // now the space information for this regionYearId
 $spaceQ = <<<EOS
 SELECT e.*, esp.price as approved_price, esp.includedMemberships, esp.additionalMemberships, s.name, esp.description, ry.exhibitorNumber,
-       y.exhibitorId, ex.exhibitorName, ex.artistName, er.name AS regionName, esp.glNum, ery.includedMemId, ery.additionalMemId
+       y.exhibitorId, ex.exhibitorName, ex.artistName, er.name AS regionName, esp.glNum, ery.includedMemId, ery.additionalMemId,
+       mi.notes AS includedNotes, ma.notes AS additionalNotes, mi.label AS includedLabel, ma.label AS additionalLabel
 FROM exhibitorRegionYears ry
 JOIN exhibitorSpaces e ON (e.exhibitorRegionYear = ry.id)
 JOIN exhibitorYears y ON (y.id = ry.exhibitorYearId)
@@ -169,6 +192,8 @@ JOIN exhibitsSpaces s ON (s.id = e.spaceId)
 JOIN exhibitsSpacePrices esp ON (s.id = esp.spaceId AND e.item_approved = esp.id)
 JOIN exhibitsRegionYears ery ON (ery.id = s.exhibitsRegionYear)
 JOIN exhibitsRegions er ON (ery.exhibitsRegion = er.id)
+LEFT OUTER JOIN memListFull mi ON ery.includedMemId = mi.id AND mi.startDate <= NOW() && mi.endDate >= NOW()
+LEFT OUTER JOIN memListFull ma ON ery.additionalMemId = ma.id AND ma.startDate <= NOW() && ma.endDate >= NOW() 
 WHERE e.exhibitorRegionYear = ?
 ORDER BY id ASC;
 EOS;
