@@ -154,7 +154,7 @@ function cc_spaceNotes($space, $transid, $incCount, $addCount) : array {
     // Note: sp.02,regionName,exhibitorId,incMbrAllowed,AddUsed,transid,glnum
     // MetaData: 9: sp.02,regionName,exhibitorId^exhibitorNum^incMbrAllowed/incMbrUsed^addMbrAllowed/addUsed^spaceId^transid^glnum
 
-    $version = 'stx.01';
+    $version = 'sp.02';
     if (array_key_exists('glNum', $space)) {
         $glNum = $space['glNum'];
     } else {
