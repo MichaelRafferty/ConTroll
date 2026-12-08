@@ -8,6 +8,7 @@
 require_once '../lib/base.php';
 require_once '../../lib/policies.php';
 require_once '../../lib/posUpdateCartElements.php';
+require_once('../../lib/updateAgeFromMembership.php');
 require_once '../lib/sessionAuth.php';
 
 // use common global Ajax return functions

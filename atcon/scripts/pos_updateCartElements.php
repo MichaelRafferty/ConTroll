@@ -8,6 +8,7 @@
 require_once '../lib/base.php';
 require_once('../../lib/policies.php');
 require_once('../../lib/posUpdateCartElements.php');
+require_once('../../lib/updateAgeFromMembership.php');
 
 // use common global Ajax return functions
 global $returnAjaxErrors, $return500errors;
