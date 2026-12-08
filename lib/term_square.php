@@ -389,7 +389,7 @@ function term_getPayStatus($name, $payRef, $useLogWrite = false) : array | null 
         return $checkout;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API pay request Exception', 'Terminal API pay status failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API pay request Exception', 'Terminal API pay status failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);

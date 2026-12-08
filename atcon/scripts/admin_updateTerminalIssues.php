@@ -56,11 +56,11 @@ if ($_POST && $_POST['transid']) {
 $issueSQL = <<<EOS
 SELECT t.id, t.ccPaymentId, t.paymentStatus, t.checkoutId, t.create_date, t.complete_date, t.perid, t.userid, t.withtax, t.paid, 
        t.type, t.orderId, t.lastUpdate, TIMESTAMPDIFF(MINUTE, t.lastUpdate, NOW()) as minutes, t.paymentInfo, p.fullName,
-       y.id AS payTableId, IFNULL(y.status, '') AS cardStatus, IFNULL(y.ccPaymentId, '') AS cardPaymentId
+       y.id AS payTableId, IFNULL(y.status, '') AS cardStatus, IFNULL(y.ccPaymentId, '') AS cardPaymentId, y.type AS paymentType
 FROM transaction t
 JOIN perinfo p ON t.perid = p.id
 LEFT OUTER JOIN payments y ON t.id = y.transid AND y.type NOT IN ('coupon', 'discount')
-WHERE t.conid = ? AND t.id = ? AND t.checkoutId IS NOT NULL AND 
+WHERE t.conid = ? AND t.id = ? AND (t.checkoutId IS NOT NULL OR y.type != 'credit') AND 
     (IFNULL(t.paymentStatus,'') NOT IN ('COMPLETED', 'CANCELED') OR IFNULL(y.status,'') = 'APPROVED')
 ORDER BY minutes DESC;
 EOS;
@@ -76,86 +76,120 @@ $issue = $issueR->fetch_assoc();
 $issueR->free();
 
 $message = '';
-// ok, the issue under question is in $issue, first look to see if we can change the credit card status
-if ($issue['cardStatus'] != '' && $issue['cardStatus'] != 'COMPLETED' && $issue['cardPaymentId'] != '') {
-    // it has a card payment id and a card status, it's just not 'COMPLETED', poll the payment record and if it's now completed
-    $payment = cc_getPayment('issue', $issue['cardPaymentId'], true);
-    if ($payment['status'] == 'COMPLETED') {
-        // it's now complete, update the payment record with the status and the receipt URL
+// do we have a hanging payment type issue
+if ($issue['paymentType'] != 'credit') {
+    $changed = false;
+    // this is not a credit card payment, if payment status is APPROVED, set it to completed
+    if ($issue['cardStatus'] == 'APPROVED') {
         $updPaySQL = <<<EOS
+UPDATE payments
+SET status = ?
+WHERE id = ?;
+EOS;
+        $numUpd = dbSafeCmd($updPaySQL, 'si', array('COMPLETED', $issue['payTableId']));
+        $message .= $numUpd . ' card payment statuses updated<br/>';
+        $changed = true;
+    }
+    if ($issue['paymentStatus'] == 'APPROVED' && ($issue['cardStatus'] == 'COMPLETED' OR $issue['cardStatus'] == 'APPROVED')) {
+        $updPaySQL = <<<EOS
+UPDATE transaction
+SET paymentStatus = ?
+WHERE id = ?;
+EOS;
+        $numUpd = dbSafeCmd($updPaySQL, 'si', array('COMPLETED', $issue['id']));
+        $message .= $numUpd . ' transaction payment statuses updated<br/>';
+        $changed = true;
+    }
+
+    if ($changed == false) {
+        $message .= 'Unable to correct this status value currently, see assistance <br/>';
+    }
+} else {
+// ok, the issue under question is in $issue, first look to see if we can change the credit card status
+    if ($issue['cardStatus'] != '' && $issue['cardStatus'] != 'COMPLETED' && $issue['cardPaymentId'] != '') {
+        // it has a card payment id and a card status, it's just not 'COMPLETED', poll the payment record and if it's now completed
+        $payment = cc_getPayment('issue', $issue['cardPaymentId'], true);
+        if ($payment['status'] == 'COMPLETED') {
+            // it's now complete, update the payment record with the status and the receipt URL
+            $updPaySQL = <<<EOS
 UPDATE payments
 SET receipt_url = ?, status = ?
 WHERE id = ?;
 EOS;
-        $numUpd = dbSafeCmd($updPaySQL, 'ssi', array($payment['receipt_url'], $payment['status'], $issue['payTableId']));
-        $message .= $numUpd . ' receipt url/card payment statuses updated<br/>';
+            $numUpd = dbSafeCmd($updPaySQL, 'ssi', array ($payment['receipt_url'], $payment['status'], $issue['payTableId']));
+            $message .= $numUpd . ' receipt url/card payment statuses updated<br/>';
+        }
     }
-}
 
 // now that the credit card approval/url is fixed, look at the terminal status
-if ($issue['checkoutId'] != '' && $issue['paymentStatus'] != 'COMPLETED' && $issue['ccPaymentId'] != 'CANCELED') {
-    $message .= $issue['id'] . " needs to be polled<br/>";
-    // get the current status
-    $checkout = term_getPayStatus($name, $issue['checkoutId'], true);
-    $message .= "got status of " . $checkout['status'] . "<br/>";
-    switch ($checkout['status']) {
-        case 'CANCELED':
-        case 'canceled':
-            // update issue to cancelled.  Need to mark transaction paymentStatus to canceled.
-            $updSQL = <<<EOS
+    if ($issue['checkoutId'] != '' && $issue['paymentStatus'] != 'COMPLETED' && $issue['ccPaymentId'] != 'CANCELED') {
+        $message .= $issue['id'] . " needs to be polled<br/>";
+        // get the current status
+        $checkout = term_getPayStatus($name, $issue['checkoutId'], true);
+        if ($checkout === null) {
+            $message .= "unable to get checkout status<br/>";
+            $checkout = array ('status' => 'CANCELED', 'cancel_reason' => 'unable to retrieve status');
+        } else
+            $message .= "got status of " . $checkout['status'] . "<br/>";
+        switch ($checkout['status']) {
+            case 'CANCELED':
+            case 'canceled':
+                // update issue to cancelled.  Need to mark transaction paymentStatus to canceled.
+                $updSQL = <<<EOS
 UPDATE transaction
 SET paymentStatus = 'CANCELED'
 WHERE id = ?;
 EOS;
-            $numUpd = dbSafeCmd($updSQL, 'i', array ($issue['id']));
-            if (array_key_exists('cancel_reason', $checkout))
-                $reason = $checkout['cancel_reason'];
-            else
-                $reason = "Stripe returned canceled";
+                $numUpd = dbSafeCmd($updSQL, 'i', array ($issue['id']));
+                if (array_key_exists('cancel_reason', $checkout))
+                    $reason = $checkout['cancel_reason'];
+                else
+                    $reason = "Stripe returned canceled";
 
-            $message .= "$numUpd transaction marked CANCELED due to $reason <br/>";
-            break;
-        case 'PENDING':
-        case 'IN_PROGRESS':
-        case 'CANCEL_REQUESTED':
-            // it still in progress, let square complete
-            $message .= 'Square reports the transaction is still in process, please let it complete and try again in a few minutes.<br/>';
-            break;
-
-        case 'COMPLETED':
-            $orderId = $issue['orderId'];
-            $orderObj = cc_fetchOrder('admin_updateTerminalIssues', $orderId, true);
-            $order = json_decode(json_encode($orderObj), true)['order'];
-            $orderSource = substr($order['source']['name'], -3);
-            $orderType = $orderSource == 'con' ? 'reg' : 'art';
-            $paymentIds = $checkout['payment_ids'];
-            if (count($paymentIds) > 1) {
-                $message .= 'terminal: returned more than one credit card payment id<br/>';
+                $message .= "$numUpd transaction marked CANCELED due to $reason <br/>";
                 break;
-            }
-            $paymentId = $paymentIds[0];
+            case 'PENDING':
+            case 'IN_PROGRESS':
+            case 'CANCEL_REQUESTED':
+                // it still in progress, let square complete
+                $message .= 'Square reports the transaction is still in process, please let it complete and try again in a few minutes.<br/>';
+                break;
 
-            $payment = cc_getPayment('admin_updateTerminalIssues', $paymentId, true);
-            if (array_key_exists('receipt_url', $payment))
-                $receiptUrl = $payment['receipt_url'];
-            else
-                $receiptUrl = null;
-            $status = $payment['status'];
-            $message .= "Completing order $orderId of type $orderType and payment $paymentId of status $status with a receipt of $receiptUrl" . "<br/>";
+            case 'COMPLETED':
+                $orderId = $issue['orderId'];
+                $orderObj = cc_fetchOrder('admin_updateTerminalIssues', $orderId, true);
+                $order = json_decode(json_encode($orderObj), true)['order'];
+                $orderSource = substr($order['source']['name'], -3);
+                $orderType = $orderSource == 'con' ? 'reg' : 'art';
+                $paymentIds = $checkout['payment_ids'];
+                if (count($paymentIds) > 1) {
+                    $message .= 'terminal: returned more than one credit card payment id<br/>';
+                    break;
+                }
+                $paymentId = $paymentIds[0];
 
-            if ($issue['paymentInfo'] != null && $issue['paymentInfo'] != '')
-                $paymentInfo = json_decode($issue['paymentInfo'], true);
-            else
-                $paymentInfo = array();
+                $payment = cc_getPayment('admin_updateTerminalIssues', $paymentId, true);
+                if (array_key_exists('receipt_url', $payment))
+                    $receiptUrl = $payment['receipt_url'];
+                else
+                    $receiptUrl = null;
+                $status = $payment['status'];
+                $message .= "Completing order $orderId of type $orderType and payment $paymentId of status $status with a receipt of $receiptUrl" . "<br/>";
 
-            if ($orderType == 'reg')
-                $message .= completeReg($issue['id'], $checkout, $order, $payment, $paymentInfo);
-            else
-                $message .= completeArt($issue['id'], $checkout, $order, $payment, $paymentInfo);
-            break;
+                if ($issue['paymentInfo'] != null && $issue['paymentInfo'] != '')
+                    $paymentInfo = json_decode($issue['paymentInfo'], true);
+                else
+                    $paymentInfo = array ();
 
-        default:
-            $message .= "Unable to correct this status value currently, see assistance <br/>";
+                if ($orderType == 'reg')
+                    $message .= completeReg($issue['id'], $checkout, $order, $payment, $paymentInfo);
+                else
+                    $message .= completeArt($issue['id'], $checkout, $order, $payment, $paymentInfo);
+                break;
+
+            default:
+                $message .= "Unable to correct this status value currently, see assistance <br/>";
+        }
     }
 }
 
