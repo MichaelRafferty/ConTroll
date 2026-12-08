@@ -912,9 +912,9 @@ EOS;
     } else {
         $ccCountry = getConfValue('cc', 'country', 'US');
         if ($ccCountry == 'CA')
-            $orderFields['payment_method_types'] = ['card_present','interac_present'];
+            $orderFields['allowed_payment_method_types'] = ['card_present','interac_present'];
         else
-            $orderFields['payment_method_types'] = ['card_present'];
+            $orderFields['allowed_payment_method_types'] = ['card_present'];
         $orderFields['capture_method'] = 'manual';
     }
 
