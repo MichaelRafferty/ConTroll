@@ -141,6 +141,7 @@ if ($locationId) {
 } else {
     $locationId = 'Unknown';
 }
+$ccType = $cc['type'];
 
 if ($cancelOrderId) // cancel the old order if it exists
     cc_cancelOrder($results['source'], $cancelOrderId, true, $locationId);
@@ -185,21 +186,34 @@ for ($index = 0; $index < COUNT($cart_art); $index++) {
         continue;
     }
 
-    if (array_key_exists('basepriceMoney', $matchItem)) { // cc_test
-        $itemPrice = $matchItem['basePriceMoney'];
-        $taxAmts = $matchItem['taxAmounts'];
-        if (is_array($itemPrice) && array_key_exists('amount', $itemPrice)) {
-            $money = $itemPrice['amount'] / $currencyMultiplier;
-            $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
-        } else {
+    switch ($ccType) {
+        case 'test':
+            $itemPrice = $matchItem['basePriceMoney'];
+            $taxAmts = $matchItem['taxAmounts'];
             $money = $itemPrice / $currencyMultiplier;
             $itemTax = $taxAmts['totalTax'] / $currencyMultiplier;
-        }
+            break;
+
+        case 'stripe':
+            $money = $matchItem['unit_cost'] / $currencyMultiplier;
+            $itemTax = $matchItem['tax']['total_tax_amount'] / $currencyMultiplier;
+            break;
+
+        case 'square':
+            $itemPrice = $matchItem['base_price_money']['amount'] * $matchItem['quantity'];
+            $taxAmts = $matchItem['taxAmounts'];
+            $money = $itemPrice / $currencyMultiplier;
+            $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
+            break;
+
+        default:
+            $msg = 'The system cannot determine which credit card processor to use. Seek assistance.';
+            $response['error'] = $msg;
+            error_log($msg .  ", ccType = '$ccType'");
+            ajaxSuccess($response);
+            exit();
     }
-    if (array_key_exists('unit_cost', $matchItem)) { // cc_stripe
-        $money = $matchItem['unit_cost'] / $currencyMultiplier;
-        $itemTax = $matchItem['tax']['total_tax_amount'] / $currencyMultiplier;
-    }
+
     $cart_art[$index]['netAmount'] = round($money, 2);
     $cart_art[$index]['totalTax'] = round($itemTax, 2);
 }

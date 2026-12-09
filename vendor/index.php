@@ -389,16 +389,25 @@ $spaceR->free();
 foreach ($space_list AS $yearId => $regionYear) {
     foreach ($regionYear as $id => $space) {
         $priceQ = <<<EOS
-SELECT p.id, p.spaceId, p.code, p.description, p.units, p.price, p.includedMemberships, p.additionalMemberships, p.requestable, p.sortOrder, es.id AS spaceId, es.exhibitsRegionYear
+SELECT p.id, p.spaceId, p.code, p.description, p.units, p.price, p.includedMemberships, p.additionalMemberships, p.requestable, p.sortOrder, 
+       es.id AS spaceId, es.exhibitsRegionYear, COUNT(mi.id) AS foundIncluded, COUNT(ma.id) AS foundAdditional
 FROM exhibitsSpacePrices p
 JOIN exhibitsSpaces es ON p.spaceId = es.id
+JOIN exhibitsRegionYears ery ON ery.id = es.exhibitsRegionYear
+LEFT OUTER JOIN memLabel mi ON mi.id = ery.includedMemId AND mi.startdate <= NOW() AND mi.enddate >= NOW()
+LEFT OUTER JOIN memLabel ma ON ma.id = ery.additionalMemId AND ma.startdate <= NOW() AND ma.enddate >= NOW()
 WHERE spaceId=?
+GROUP BY p.id, p.spaceId, p.sortOrder
 ORDER BY p.spaceId, p.sortOrder;
 EOS;
         $price_list = array();
         $priceR = dbSafeQuery($priceQ, 'i', array($id));
         if ($priceR !== false) {
             while ($price = $priceR->fetch_assoc()) {
+                if ($price['foundIncluded'] == 0)
+                    $price['includedMemberships'] = 0;
+                if ($price['foundAdditional'] == 0)
+                    $price['additionalMemberships'] = 0;
                 $price_list[] = $price;
             }
             $priceR->free();
