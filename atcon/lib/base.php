@@ -310,7 +310,7 @@ function barcode_page_init($title, $css, $js, $configVars = null) {
     }
 
     ?>
-    <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="utf-8"/>
