@@ -94,14 +94,16 @@ class Terminals {
     termActions(cell, formatterParams, onRendered) { //plain text value
         let data = cell.getData();
         let btns = "";
-        btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-            ' onclick="terminals.details(\'' + data.name + '\')">Details</button>';
-        btns += '<button class="btn btn-secondary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-            ' onclick="terminals.refreshStatus(\'' + data.name + '\')">Refresh</button>';
+        if (terminals) {
+            btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                ' onclick="terminals.details(\'' + data.name + '\')">Details</button>';
+            btns += '<button class="btn btn-secondary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                ' onclick="terminals.refreshStatus(\'' + data.name + '\')">Refresh</button>';
 
-        if (!data.currentOrder) {
-            btns += '<button class="btn btn-warning me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-                ' onclick="terminals.deleteTerminal(\'' + data.name + '\')">Delete</button>';
+            if (!data.currentOrder) {
+                btns += '<button class="btn btn-warning me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                    ' onclick="terminals.deleteTerminal(\'' + data.name + '\')">Delete</button>';
+            }
         }
 
         return btns;
