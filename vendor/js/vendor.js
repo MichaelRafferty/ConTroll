@@ -250,3 +250,5 @@ function makePurchase(token, label) {
 function payActionComplete(paymentIntent, post, payParams) {
     vendorInvoice.payActionComplete(paymentIntent, post, payParams);
 }
+
+// need to show the request success when in vendor
