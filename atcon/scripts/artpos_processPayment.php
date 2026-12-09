@@ -169,7 +169,10 @@ if ($new_payment['type'] == 'terminal') {
     $name = $terminal['name'];
     $id = $terminal['squareId'];
     $statusResponse = term_getStatus($name, $id);
-    $termStatus = $statusResponse['updatedRow'];
+    if ($statusResponse == null)
+        $termStatus = array('status' => 'Terminal Not Found', 'inUseBy' => null, 'controllStatus' => null );
+    else
+        $termStatus = $statusResponse['updatedRow'];
 
     if ($override == 1) {  // force the operation to continue, try to cancel anything in progress
         resetTerminalStatus($name);
