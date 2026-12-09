@@ -172,7 +172,7 @@ class Terminals {
             data: postData,
             success: function (data, textstatus, jqxhr) {
                 if (data['error'] !== undefined) {
-                    show_error("Terminal " + name + " could not be created, seek assistance.", 'error', 'add_result_message');
+                    show_message("Terminal " + name + " could not be created, seek assistance.", 'error', 'add_result_message');
                     return;
                 }
                 checkRefresh(data);
@@ -315,7 +315,7 @@ class Terminals {
             data: postData,
             success: function (data, textstatus, jqxhr) {
                 if (data['error'] !== undefined) {
-                    show_error("Terminal " + terminal + " not found", 'error');
+                    show_message("Terminal " + terminal + " not found", 'error');
                     return;
                 }
                 checkRefresh(data);
