@@ -264,7 +264,7 @@ EOS;
         return $response;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API get device by id Exception', 'Terminal API get device by id failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API get device by id Exception', 'Terminal API get device by id failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);
