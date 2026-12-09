@@ -627,6 +627,10 @@ class exhibitorsAdm {
         let region = null;
         //let currentRegion = -1;
         let currentExhibitor = -1;
+        if (data == null) {
+            show_message("Error retrieving spaces, seek assistance", 'error');
+            return null;
+        }
         let spaces = data.detail;
         if (spaces == null) {
             show_message("Error retrieving spaces, seek assistance", 'error');
