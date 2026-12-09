@@ -169,6 +169,10 @@ class Terminals {
             url: "scripts/admin_createTerminal.php",
             data: postData,
             success: function (data, textstatus, jqxhr) {
+                if (data['error'] !== undefined) {
+                    show_error("Terminal " + name + " could not be created, seek assistance.", 'error', 'add_result_message');
+                    return;
+                }
                 checkRefresh(data);
                 terminals.createTerminalSuccess(data);
             },
@@ -298,6 +302,7 @@ class Terminals {
 
     // refresh the status, use the status call to fetch the non controll status, and then fetch the database item
     refreshStatus(terminal, silent = false) {
+        clear_error();
         let postData = {
             ajax_request_action: 'refreshStatus',
             terminal: terminal,
@@ -307,6 +312,10 @@ class Terminals {
             url: "scripts/admin_getTerminalStatus.php",
             data: postData,
             success: function (data, textstatus, jqxhr) {
+                if (data['error'] !== undefined) {
+                    show_error("Terminal " + terminal + " not found", 'error');
+                    return;
+                }
                 checkRefresh(data);
                 terminals.refreshStatusSuccess(terminal, silent, data)
             },

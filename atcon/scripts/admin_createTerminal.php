@@ -59,6 +59,11 @@ if (getTerminal($newName)) {
 load_cc_procs(); // needed for log code
 load_term_procs();
 $data = term_createDeviceCode($newName, $location, $regCode, true);
+if ($data == null) {
+    $response['error'] = "Cannot create $newName, seek assistance";
+    ajaxSuccess($response);
+    exit();
+}
 
 // common values
 $id = $data['id'];

@@ -52,6 +52,7 @@ if ($ccType == 'square') {
     $data = term_getDevice($name, $id, true);
     if ($data == null) {
         ajaxSuccess(array('error' => 'Terminal Fetch Error, seek assistance'));
+        exit();
     }
 
     $id = $data['id'];
