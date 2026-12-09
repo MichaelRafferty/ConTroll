@@ -88,7 +88,7 @@ function term_getDevice($name, $id = null, $useLogWrite = false) : array | null 
         return $terminal;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API get device Exception', 'Terminal API get device code failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API get device Exception', 'Terminal API get device code failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);
