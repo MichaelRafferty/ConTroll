@@ -628,6 +628,10 @@ class exhibitorsAdm {
         //let currentRegion = -1;
         let currentExhibitor = -1;
         let spaces = data.detail;
+        if (spaces == null) {
+            show_message("Error retrieving spaces, seek assistance", 'error');
+            return null;
+        }
         let spaceKeys = Object.keys(spaces);
         let spaceHTML = '';
         let spaceSUM = '';
@@ -868,6 +872,9 @@ class exhibitorsAdm {
     drawSpacesTable(data, groupid, newTable) {
         // build new data array
         let regionsLocal = this.#buildSpacesItems(data);
+        if (regionsLocal == null)  // we had an error in buildSpacesItems.
+            return;
+
         let usesInventory = data.usesInventory == 'Y';
 
         if (this.#debug & 8) {
