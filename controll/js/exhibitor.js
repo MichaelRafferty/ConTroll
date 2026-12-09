@@ -959,6 +959,7 @@ class exhibitorsAdm {
         this.#approvalsTable = new Tabulator('#' + groupid + '-app-table-div', {
             data: data.approvals,
             layout: "fitDataTable",
+            index: 'id',
             pagination: data.approvals.length > 10,
             paginationSize: 25,
             paginationElement: document.getElementById(groupid + '-tabAppPaginationDiv'),
@@ -1914,6 +1915,7 @@ class exhibitorsAdm {
                 show_message(data.message, 'success')
             if (this.#approvalRow) {
                 this.#approvalRow.update(data.info);
+                this.#approvalRow.reformat();
             }
         }
     }
@@ -2064,6 +2066,8 @@ class exhibitorsAdm {
             if (this.#debug & 8)
                 console.log(exhRow);
             this.#spacesTable.updateData(exhRow);
+            let row = this.#spacesTable.getRow(exhRow['id']);
+            row.reformat();
             if (data.hasOwnProperty('summary'))
                document.getElementById('summary_div').innerHTML = this.drawSummary(data, false);
         }
