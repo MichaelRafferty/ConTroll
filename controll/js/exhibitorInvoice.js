@@ -394,7 +394,8 @@ class ExhibitorInvoice {
         if (config['debug'] & 1)
             console.log(data);
         let submitId = document.getElementById('total_with_tax_btn');
-        submitId.disabled = false;
+        if (submitId)
+            submitId.disabled = false;
         if (data.orderRtn == null) {
             show_message('There was an unexpected error, please seek assistance.', 'error', 'inv_result_message');
             return;
@@ -544,6 +545,7 @@ class ExhibitorInvoice {
         }
         clear_message('inv_result_message');
         let _this = this;
+        let submitId = document.getElementById('total_with_tax_btn');
         $.ajax({
             url: 'scripts/exhibitorsSpaceOrder.php',
             method: 'POST',
@@ -554,16 +556,19 @@ class ExhibitorInvoice {
                     console.log(data);
                 if (data['error']) {
                     show_message(data['error'], 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'error') {
                     show_message(data['data'], 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'success') {
                     _this.getPaymentInfo(data);
                     return;
                 } else {
                     show_message('There was an unexpected error, please email ' + config['vemail'] + ' to let us know.  Thank you.', 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
@@ -593,6 +598,7 @@ class ExhibitorInvoice {
         }
 
         let _this = this;
+        let submitId = document.getElementById(purchaseLabel);
         $.ajax({
             url: 'scripts/exhibitorsSpacePayment.php',
             method: 'POST',
@@ -602,12 +608,12 @@ class ExhibitorInvoice {
                     console.log(data);
                 if (data['error']) {
                     show_message(data['error'], 'error', 'pay_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'error') {
                     show_message(data['data'], 'error', 'pay_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'success') {
                     _this.#orderData = null;
                     if (doHide)
@@ -616,8 +622,8 @@ class ExhibitorInvoice {
                     return;
                 } else {
                     show_message('There was an unexpected error, please email ' + config['vemail'] + ' to let us know.  Thank you.', 'error', 'inv_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 }
             }
         });
