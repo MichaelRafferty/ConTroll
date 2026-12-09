@@ -302,7 +302,7 @@ class Terminals {
 
     // refresh the status, use the status call to fetch the non controll status, and then fetch the database item
     refreshStatus(terminal, silent = false) {
-        clear_error();
+        clear_message();
         let postData = {
             ajax_request_action: 'refreshStatus',
             terminal: terminal,
