@@ -123,6 +123,8 @@ function findDuplicates(data) {
     for (const index in data) {
         let item = data[index];
         let key = item.item_key;
+        if (key == 0)
+            continue;
         let exhNum = item.exhibitorNumber;
         let extKey = exhNum + '_' + key;
         if(extendedKey[extKey]) {
