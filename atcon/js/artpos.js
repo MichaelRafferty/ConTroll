@@ -1749,6 +1749,8 @@ function pay(nomodal, prow = null, nonce = null) {
     if (nomodal == 'checkCCType') {
         if (onlineRadio != null && onlineRadio.checked)
             return; // this is the direct click call, let draw_cc_html handle calling pay from makePurchase()
+        cashChangeModal.hide();
+        nomodal = '';
     }
 
     if (nomodal != '') {

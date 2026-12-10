@@ -22,6 +22,6 @@ $portalJSVersion = '2.3.12';
 $libJSversion = '2.3.31';
 $controllJSversion = '2.3.36';
 $globalJSversion = '2.3.8';
-$atJSversion = '2.3.11';
+$atJSversion = '2.3.12';
 $exhibitorJSversion = '2.3.11';
 $onlineregJSversion = '2.3.5';
