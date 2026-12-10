@@ -138,7 +138,7 @@ SELECT DISTINCT P.email_addr AS email
 FROM reg R
 JOIN perinfo P ON (P.id=R.perid)
 JOIN memList M ON (R.memId = M.id)
-WHERE R.conid=? AND R.status='paid' AND P.email_addr LIKE '%@%' AND P.deceased != 'Y' AND p.banned != 'Y'
+WHERE R.conid=? AND R.status='paid' AND P.email_addr LIKE '%@%' AND P.deceased != 'Y' AND P.banned != 'Y'
 ORDER BY email;
 EOQ;
     $typestr = 'i';
