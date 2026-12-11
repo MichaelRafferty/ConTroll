@@ -2070,7 +2070,9 @@ class exhibitorsAdm {
             if (this.#debug & 8)
                 console.log(exhRow);
             this.#spacesTable.updateData(exhRow);
-            let row = this.#spacesTable.getRow(exhRow['id']);
+            // id is a field in the row, not an exhRow index, we need to find the matching row.
+
+            let row = this.#spacesTable.getRow(exhRow[0]['id']);
             if (row)
                 row.reformat();
             if (data.hasOwnProperty('summary'))
