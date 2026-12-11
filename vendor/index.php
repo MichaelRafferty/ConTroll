@@ -105,7 +105,7 @@ $config_vars['defaultCountry'] = $defaultCountry;
 <?php
 $logoImage = getConfValue('vendor', $portalType . 'LogoImage', '');
 if ($logoImage != '') {
-    $altString = getConfValue('vendor', $portalType . 'Logoalt', 'Logo');
+    $altString = getConfValue('vendor', $portalType . 'LogoAlt', ≤'Logo');
 }
 $logoText = getConfValue('vendor', $portalType . 'LogoText', null);
 if ($logoImage == '') {
