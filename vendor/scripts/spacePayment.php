@@ -235,7 +235,8 @@ $txnUpdate .= 'paid=? WHERE id=?;';
 $txnU = dbSafeCmd($txnUpdate, 'di', array($approved_amt, $transId));
 
 // compute total owed and if needed update perid in reg
-if (array_key_exists('badges', $data['orderRtn']['results'])) {
+if (array_key_exists('orderRtn', $data) && array_key_exists('results', $data['orderRtn']) &&
+    array_key_exists('badges', $data['orderRtn']['results'])) {
     // reg (badge)
     $regQ = <<<EOS
 UPDATE reg SET paid=price, netPrice = CASE WHEN IFNULL(netPrice, 0) > 0 THEN netPrice ELSE ? END, status='paid', complete_trans=?

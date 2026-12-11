@@ -360,8 +360,11 @@ WHERE id = ?
 EOS;
 
 // compute total owed and if needed update perid in reg
-foreach ($data['orderRtn']['results']['badges'] as $badge) {
-    $numrows = dbSafeCmd($regQ, 'dii', array($badge['netAmount'], $transid, $badge['badge']));
+if (array_key_exists('orderRtn', $data) && array_key_exists('results', $data['orderRtn']) &&
+    array_key_exists('badges', $data['orderRtn']['results'])) {
+    foreach ($data['orderRtn']['results']['badges'] as $badge) {
+        $numrows = dbSafeCmd($regQ, 'dii', array ($badge['netAmount'], $transid, $badge['badge']));
+    }
 }
 
 // vendor_space
