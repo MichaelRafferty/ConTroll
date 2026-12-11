@@ -2071,7 +2071,8 @@ class exhibitorsAdm {
                 console.log(exhRow);
             this.#spacesTable.updateData(exhRow);
             let row = this.#spacesTable.getRow(exhRow['id']);
-            row.reformat();
+            if (row)
+                row.reformat();
             if (data.hasOwnProperty('summary'))
                document.getElementById('summary_div').innerHTML = this.drawSummary(data, false);
         }
