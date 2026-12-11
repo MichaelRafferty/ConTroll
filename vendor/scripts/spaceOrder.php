@@ -584,11 +584,18 @@ function buildBadge($fields, $type, $index, $region, $conid, $transId, $portalNa
     if ($legalName == null || $legalName == '') {
         $legalName = trim($badge['fname']  . ($badge['mname'] == '' ? ' ' : ' ' . $badge['mname'] . ' ' ) . $badge['lname'] . ' ' . $badge['suffix']);
     }
+    if ($badge['age'] !== null && $badge['age'] != '' && $badge['age'] != 'all') {
+        $currentAgeType = $badge['age'];
+        $currentAgeConId = $conid;
+    } else {
+        $currentAgeType = null;
+        $currentAgeConId = null;
+    }
 
     $value_arr = array($badge['lname'], $badge['mname'], $badge['fname'], $badge['suffix'], $legalName, $badge['email'], $badge['phone'],
         $badge['badge_name'], $badge['badgeNameL2'],
         $badge['addr'], $badge['addr2'], $badge['city'], $badge['state'], $badge['zip'], $badge['country'],
-        $badge['contact'], $badge['share'], $badge['age'], $conid, $managedByNew);
+        $badge['contact'], $badge['share'], $currentAgeType, $currentAgeConId, $managedByNew);
 
     $insertQ = <<<EOS
 INSERT INTO newperson(last_name, middle_name, first_name, suffix, legalName, email_addr, phone, badge_name, badgeNameL2,
