@@ -336,8 +336,8 @@ class ExhibitorInvoice {
             while (this.#currentOrdinal < this.#includedMemberships) {
                 this.#currentPrefix = 'i_' + this.#currentOrdinal + '_';
                 profile = inclProfiles[this.#currentOrdinal];
-                if (document.getElementById(this.#currentPrefix + 'fname').value != '' ||
-                    document.getElementById(this.#currentPrefix + 'lname').value != '') {
+                if (document.getElementById(this.#currentPrefix + 'fname').value.trim() != '' ||
+                    document.getElementById(this.#currentPrefix + 'lname').value.trim() != '') {
                     let message = inclProfiles[this.#currentOrdinal].validate(null, 'inv_result_message', incrPayValidate, payValidate, '', true);
                     if (message == 'stop') // usps is doing it's work, don't proceed
                         return;
@@ -357,8 +357,8 @@ class ExhibitorInvoice {
         while (this.#currentOrdinal < this.#additionalMemberships) {
             this.#currentPrefix = 'a_' + this.#currentOrdinal + '_';
             profile = addlProfiles[this.#currentOrdinal];
-            if (document.getElementById(this.#currentPrefix + 'fname').value != '' ||
-                document.getElementById(this.#currentPrefix + 'lname').value != '') {
+            if (document.getElementById(this.#currentPrefix + 'fname').value.trim() != '' ||
+                document.getElementById(this.#currentPrefix + 'lname').value.trim() != '') {
                 let message = addlProfiles[this.#currentOrdinal].validate(null, 'inv_result_message', incrPayValidate, payValidate, '', true);
                 if (message == 'stop') // usps is doing it's work, don't proceed
                     return;
