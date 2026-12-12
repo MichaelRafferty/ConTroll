@@ -1350,6 +1350,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("shortname"));
                 _this.checkRegionsUndoRedo();
             }
+            row.getCell('regionType').edit();
         });
     }
 
@@ -1526,6 +1527,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("ownerName"));
                 _this.checkYearsUndoRedo();
             }
+            row.getCell('exhibitsRegion').edit();
         });
     }
 
@@ -1724,6 +1726,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("shortname"));
                 _this.checkSpacesUndoRedo();
             }
+            row.getCell('exhibitsRegionYear').edit();
         });
     }
 
@@ -1881,6 +1884,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("requestable"));
                 _this.checkSpacePricesUndoRedo();
             }
+            row.getCell('spaceId').edit();
         });
     }
 
