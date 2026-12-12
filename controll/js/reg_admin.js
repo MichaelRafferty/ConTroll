@@ -1712,7 +1712,8 @@ function changeEditRegChange() {
     if (regItemId != '') {
         let regidparts = regItemId.split('-');
         let newMemItem = memLabelsIdx[regidparts[0] + '-' + regidparts[1]];
-        editNewRegPrice.innerHTML = newMemItem.price;
+        if (newMemItem)
+            editNewRegPrice.innerHTML = newMemItem.price;
     }
 }
 

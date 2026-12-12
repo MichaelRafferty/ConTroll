@@ -1942,16 +1942,19 @@ class Portal {
         for (let i = 0; i < tabs.length; i++) {
             // console.log("remove active from " + tabs[i] + '-tab');
             let el = document.getElementById(tabs[i] + '-tab');
-            let left = 1;
-            let right = 1;
-            if (i == 0) left = 2;
-            if (i == tabs.length - 1) right = 2;
-            el.style = "border-bottom: 4px solid #0000FF; border-right: " + right + "px solid #808080;" +
-                " border-left: " + left + "px solid #808080;" +
-                " background-color: #E8E8E8; border-radius: 0px;";
+            // this should always find a tab, but if not, don't throw javascript error
+            if (el) {
+                let left = 1;
+                let right = 1;
+                if (i == 0) left = 2;
+                if (i == tabs.length - 1) right = 2;
+                el.style = "border-bottom: 4px solid #0000FF; border-right: " + right + "px solid #808080;" +
+                    " border-left: " + left + "px solid #808080;" +
+                    " background-color: #E8E8E8; border-radius: 0px;";
 
-            el = document.getElementById(tabs[i] + '-pane');
-            el.classList.remove("active", "show");
+                el = document.getElementById(tabs[i] + '-pane');
+                el.classList.remove("active", "show");
+            }
         }
 
         document.getElementById(tabname + '-tab').style =
