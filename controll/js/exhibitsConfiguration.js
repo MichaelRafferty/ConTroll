@@ -961,7 +961,7 @@ class exhibitssetup {
                 width: 100,
                 headerFilter: true,
                 headerFilterParams: {values: this.#regionYearsListArr},
-                editor: "list", editorParams: {values: this.#regionYearsListArr,  autocomplete: true,},
+                editor: "list", editorParams: {values: this.#regionYearsListArr, },
                 validator: "required",
                 formatter: "lookup", formatterParams: this.#regionYearsListArr,
             },
@@ -1048,7 +1048,7 @@ class exhibitssetup {
                 {
                     title: "&bigstar;Exhibits Space", field: "spaceId", width: 200, headerSort: true, headerWordWrap: true,
                     headerFilter: true, headerFilterParams: {values: this.#spacesListArr}, validator: "required",
-                    editor: "list", editorParams: {values: this.#spacesListArr, autocomplete: true,},
+                    editor: "list", editorParams: {values: this.#spacesListArr,},
                     formatter: "lookup", formatterParams: this.#spacesListArr,
                 },
                 {
