@@ -182,7 +182,7 @@ class Settings {
 
         for (let row in identities) {
             let identity = identities[row];
-            if (identity.provide == provider && identity.email_addr) {
+            if (identity.provide == provider && identity.email_addr.toLowerCase() == email.toLowerCase()) {
                 show_message("This entry is already in your list", "error");
                 return;
             }

@@ -526,6 +526,8 @@ class Portal {
 
     // checkNewEmail - make sure the email address is valid, and the check if it's allowed for changing
     checkNewEmail() {
+        clear_message();
+        clear_message('identity_result_message')
         // validate the email address
         let email = this.#changeEmailNewEmailAddr.value;
         if (!validateAddress(email)) {
@@ -583,8 +585,54 @@ class Portal {
 
     // start the process to add an identity
     addIdentity(mode) {
-        // we don't do it here because of all of the validations on duplications, et al, in account settings.
-        window.location.href = "/accountSettings.php?identity&address=" + encodeURIComponent(this.#changeEmailNewEmailAddr.value);
+        // the script checks for duplications, so let it do it and just display the message...
+        let script = 'scripts/addIdentity.php';
+        clear_message();
+        clear_message('identity_result_message');
+        let button = document.getElementById('addNewIdentity');
+        let button2 = this.#changeEmailSubmitBtn;
+        let modal =  this.#changeEmailModal;
+        button.disabled = true;
+        button2.disabled = true;
+        let data = {
+            loginId: config['id'],
+            loginType: config['idType'],
+            provider: 'token',
+            email: this.#changeEmailNewEmailAddr.value,
+            action: 'addIdentity',
+        }
+
+        $.ajax({
+            method: 'POST',
+            url: script,
+            data: data,
+            success: function (data, textStatus, jqXhr) {
+                checkResolveUpdates(data);
+                button.disabled = false;
+                button2.disabled = false;
+                if (data['status'] == 'error') {
+                    show_message(data['message'], 'error', 'identity_result_message');
+                } else if (data['status'] == 'warn') {
+                    show_message(data['message'], 'warn', 'identity_result_message');
+                } else {
+                    let msg = data.message +
+                        '<br/>An email has been sent to the above email address requesting with a link to verify that you own that email address.' +
+                        '<br/>Once you have clicked the link in that email, you can then change the email address of this person to that new email' +
+                        ' address.';
+                    show_message(msg, 'success');
+                    setTimeout(function() {
+                        document.getElementById('result_message').scrollIntoView({block: 'nearest', inline: 'start'})
+                    }, 100);
+                    modal.hide();
+                }
+            },
+            error: function (jqXHR, textStatus, errorThrown) {
+                showAjaxError(jqXHR, textStatus, errorThrown);
+                button.disabled = false;
+                button2.disabled = false;
+                return false;
+            },
+        });
     }
 
     // countryChange - if USPS and USA, then change button
