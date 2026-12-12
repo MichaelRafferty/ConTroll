@@ -583,6 +583,7 @@ class Portal {
 
     // start the process to add an identity
     addIdentity(mode) {
+        // we don't do it here because of all of the validations on duplications, et al, in account settings.
         window.location.href = "/accountSettings.php?identity&address=" + encodeURIComponent(this.#changeEmailNewEmailAddr.value);
     }
 
