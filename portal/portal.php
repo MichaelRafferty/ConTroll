@@ -106,6 +106,9 @@ if (array_key_exists('onedaycoupons', $con)) {
 } else {
     $onedaycoupons = 0;
 }
+if (array_key_exists('scroll', $_REQUEST))
+    $config_vars['scroll'] = $_REQUEST['scroll'];
+
 // compute if there are inclusive taxs on membership items.  Portal only cares about membership items, the rest apply to other areas
 $taxes = getTaxRates();
 $mbrTaxes = [];

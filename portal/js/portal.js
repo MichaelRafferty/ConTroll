@@ -279,6 +279,14 @@ class Portal {
 
         if (hid)
             this.settab(hid);
+
+        if (config.hasOwnProperty('scroll')) {
+            if (config.scroll == 'message') {
+                setTimeout(function() {
+                    document.getElementById('result_message').scrollIntoView({block: 'nearest', inline: 'start'})
+                }, 100);
+            }
+        }
     }
 
     // set  / get functions

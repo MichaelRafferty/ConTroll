@@ -23,8 +23,13 @@ class Settings {
             if (config.hasOwnProperty('identityEmail')) {
                 let emailField = document.getElementById('identityEmailAddr');
                 emailField.value = config.identityEmail;
-                emailField.classList.add('warncolor');``
-                emailField.scrollIntoView();
+                this.newIdentity('portal');
+            }
+
+            if (config.scroll == 'message') {
+                setTimeout(function() {
+                    document.getElementById('result_message').scrollIntoView({block: 'nearest', inline: 'start'})
+                }, 100);
             }
         }
     }
@@ -159,7 +164,7 @@ class Settings {
     }
 
     // newidentity - add new identity
-    newIdentity() {
+    newIdentity(whereto) {
         let id = document.getElementById('provider');
         if (id == null)
             return; // the form is not loaded
@@ -206,7 +211,16 @@ class Settings {
                     show_message(data['message'], 'warn');
                     document.getElementById('newIdentity').disabled = false;
                 } else {
-                    window.location = '?messageFwd=' + encodeURI(data['message']);
+                    if (whereto == 'portal') {
+                        let msg = data.message +
+                            '<br/>An email has been sent to the above email address requesting with a link to verify that you own that email address.' +
+                            '<br/>Once you have clicked the link in that email, you can then change the email address of this person to that new email' +
+                            ' address.';
+
+                        window.location = '/portal.php?scroll=message&messageFwd=' + encodeURI(msg);
+                    } else {
+                        window.location = '?scroll=message&messageFwd=' + encodeURI(data['message']);
+                    }
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
