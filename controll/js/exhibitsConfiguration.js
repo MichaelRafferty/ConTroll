@@ -872,17 +872,17 @@ class exhibitssetup {
         if (config.useGL == 1) {
             columns.push(
                 {title: "Sales GL Num", field: "revenueGlNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
                 {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true,  },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true,  },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
                 {title: "Fee GL Num", field: "mailinGLNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
@@ -983,7 +983,7 @@ class exhibitssetup {
         if (config.useGL == 1)
             columns.push(
             {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                editor: "list", editorParams: {values: glEditorList,  autocomplete: true,},
+                editor: "list", editorParams: {values: glEditorList,  autocomplete: true, listOnEmpty: true,},
                 formatter: "lookup", formatterParams: glEditorList,
                 headerFilter: true, headerFilterParams: {values: glEditorList}, }
             );
@@ -1085,7 +1085,7 @@ class exhibitssetup {
             if (config.useGL == 1)
                 columns.push(
                     {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                        editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                        editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                         formatter: "lookup", formatterParams: glEditorList,
                         headerFilter: true, headerFilterParams: {values: glEditorList}, }
                 );
