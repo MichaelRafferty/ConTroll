@@ -165,7 +165,7 @@ EOS;
                 $approval = 'approved';
                 break;
             case 'Once':
-                if ($priors[$appL['exhibitsRegion']] > 0) {
+                if (array_key_exists($appL['exhibitsRegion'], $priors) && $priors[$appL['exhibitsRegion']] > 0) {
                     $approval = 'approved';
                     break;
                 }
