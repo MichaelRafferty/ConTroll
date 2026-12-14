@@ -221,7 +221,7 @@ WITH lowestdates AS (
            min(startdate) as startdate, REGEXP_REPLACE(IFNULL(notes,''), '^[0-9, ]+/', '') AS newnotes
     FROM memList
     GROUP by conid, memCategory, memType, memAge, label, `online`, atcon, badgeLabel, newnotes
-), memListcomp AS (
+), memListComp AS (
     SELECT m.id, m.conid, m.memCategory, m.memType, m.memAge, m.label, m.online, m.atcon, m.badgeLabel,
            REGEXP_REPLACE(IFNULL(m.notes,''), '^[0-9, ]+/', '') AS newnotes, m.startdate, m.enddate
     FROM memList m
