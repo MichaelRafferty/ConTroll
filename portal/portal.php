@@ -827,7 +827,7 @@ foreach ($allMemberships as $key => $membership) {
         }
     }
 }
-if ($numExpired > 0 || $numUnpaidIssues > 0) {
+if ($numExpired > 0 ) { // || $numUnpaidIssues > 0) {
     $disablePay = ' disabled';
 }
 
