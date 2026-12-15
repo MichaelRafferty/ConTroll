@@ -505,7 +505,7 @@ UPDATE reg rn
 JOIN memList mn ON rn.memId = mn.id
 JOIN reg rw ON (rn.perid IS NOT NULL AND rn.perid = rw.perid) OR (rn.perid IS NULL AND rn.newperid = rw.newperid)
 JOIN memList mw ON rw.memId = mw.id
-SET rn.status = 'cancelled'
+SET rn.status = 'upgraded'
 WHERE rn.status = 'paid' AND rw.status = 'paid' AND mn.memCategory = ? AND mw.memCategory = ?;
 EOS;
 
