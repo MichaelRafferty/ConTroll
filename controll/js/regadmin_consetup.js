@@ -1197,7 +1197,7 @@ class consetup {
         $.ajax({
             url: script,
             method: 'POST',
-            data: { year: this.#setup_type, type: 'datelist' },
+            data: { year: this.#setup_type, type: 'all' },
             success: function (data, textStatus, jhXHR) {
                 if (data['error']) {
                     show_message(data['error'], 'error');
@@ -1206,8 +1206,10 @@ class consetup {
                 checkRefresh(data);
                 if (data['year'] == 'current') {
                     current.draw_daterange(data['year'], data, textStatus, jhXHR);
+                    current.draw_memlist(data['year'], data, textStatus, jhXHR);
                 } else {
                     next.draw_daterange(data['year'], data, textStatus, jhXHR);
+                    next.draw_memlist(data['year'], data, textStatus, jhXHR);
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
