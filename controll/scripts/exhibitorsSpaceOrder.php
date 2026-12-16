@@ -689,7 +689,7 @@ function buildBadge($authToken, $fields, $type, $index, $region, $conid, $transi
         $legalName = trim($badge['fname']  . ($badge['mname'] == '' ? ' ' : ' ' . $badge['mname'] . ' ' ) . $badge['lname'] . ' ' . $badge['suffix']);
     }
 
-    if ($badge['age'] === null || $badge['age'] == '') {
+    if ($badge['age'] !== null && $badge['age'] != '' && $badge['age'] != 'all') {
         $currentAgeType = $badge['age'];
         $currentAgeConId = $conid;
     } else {

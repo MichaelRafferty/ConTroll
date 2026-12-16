@@ -121,6 +121,14 @@ UPDATE dateRanges
 SET nickName = ?,startdate = ?,enddate = ?, sortorder = ?
 WHERE id = ?
 EOS;
+
+        $updMDSQL = <<<EOS
+UPDATE memListDates mld
+JOIN memList m ON mld.memid = m.id
+SET mld.startdate = ?, mld.enddate = ?
+WHERE m.conid = ? and mld.nickName = ?;
+EOS;
+
         $updtypes = 'sssii';
 
         foreach ($data as $row) {
@@ -154,6 +162,8 @@ EOS;
                 //labeled_error_log("regadmin_updateCondata?update row: /$updSQL/, types = '$updtypes', values paramarray:", $paramarray);
                 $updated += dbSafeCmd($updSQL, $updtypes, $paramarray);
             }
+            // update matching date ranges in the memListDates items
+            $mldUpdated = dbSafeCmd($updMDSQL, 'ssis', array($row['startdate'], $row['enddate'], $row['conid'], $row['nickName']));
         }
         $response['success'] = "date ranges updated: $inserted added, $updated changed, $deleted removed.";
         //error_log($response['success']);

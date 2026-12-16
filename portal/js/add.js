@@ -261,6 +261,7 @@ class Add {
         profile.setState(person.state);
         profile.setZip(person.zip);
         profile.setCountry(person.country);
+        profile.updateECFromAge('');
      }
 
     // goto profile: switch from email to profile

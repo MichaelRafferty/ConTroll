@@ -49,6 +49,10 @@ if (array_key_exists('identity', $_REQUEST)) {
     $config_vars['identityEmail'] = $_REQUEST['address'];
 }
 
+if (array_key_exists('scroll', $_REQUEST)) {
+    $config_vars['scroll'] = $_REQUEST['scroll'];
+}
+
 $cdn = getTabulatorIncludes();
 
 // build info array about the account holder
@@ -316,7 +320,7 @@ if ($personType == 'n') {
 ?>
         <div class='row mt-4'>
             <div class='col-sm-1'>
-                <button class='btn btn-sm btn-primary' id='newIdentity' onclick='settings.newIdentity();'>Add New</button>
+                <button class='btn btn-sm btn-primary' id='newIdentity' onclick='settings.newIdentity('scroll');'>Add New</button>
             </div>
             <div class='col-sm-auto'><label for='provider'> Provider:</label></div>
             <div class='col-sm-auto'><select id='provider' name='provider'>

@@ -186,24 +186,29 @@ for ($index = 0; $index < COUNT($cart_art); $index++) {
         continue;
     }
 
+    $itemTax = 0;
     switch ($ccType) {
         case 'test':
             $itemPrice = $matchItem['basePriceMoney'];
             $taxAmts = $matchItem['taxAmounts'];
             $money = $itemPrice / $currencyMultiplier;
-            $itemTax = $taxAmts['totalTax'] / $currencyMultiplier;
+            if (array_key_exists('totalTax', $taxAmts))
+                $itemTax = $taxAmts['totalTax'] / $currencyMultiplier;
             break;
 
         case 'stripe':
             $money = $matchItem['unit_cost'] / $currencyMultiplier;
-            $itemTax = $matchItem['tax']['total_tax_amount'] / $currencyMultiplier;
+            if (array_key_exists('tax', $matchItem))
+                $itemTax = $matchItem['tax']['total_tax_amount'] / $currencyMultiplier;
             break;
 
         case 'square':
             $itemPrice = $matchItem['base_price_money']['amount'] * $matchItem['quantity'];
-            $taxAmts = $matchItem['taxAmounts'];
             $money = $itemPrice / $currencyMultiplier;
-            $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
+            if (array_key_exists('taxAmounts', $matchItem)) {
+                $taxAmts = $matchItem['taxAmounts'];
+                $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
+            }
             break;
 
         default:

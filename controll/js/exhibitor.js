@@ -627,7 +627,15 @@ class exhibitorsAdm {
         let region = null;
         //let currentRegion = -1;
         let currentExhibitor = -1;
+        if (data == null) {
+            show_message("Error retrieving spaces, seek assistance", 'error');
+            return null;
+        }
         let spaces = data.detail;
+        if (spaces == null) {
+            show_message("Error retrieving spaces, seek assistance", 'error');
+            return null;
+        }
         let spaceKeys = Object.keys(spaces);
         let spaceHTML = '';
         let spaceSUM = '';
@@ -868,6 +876,9 @@ class exhibitorsAdm {
     drawSpacesTable(data, groupid, newTable) {
         // build new data array
         let regionsLocal = this.#buildSpacesItems(data);
+        if (regionsLocal == null)  // we had an error in buildSpacesItems.
+            return;
+
         let usesInventory = data.usesInventory == 'Y';
 
         if (this.#debug & 8) {
@@ -952,6 +963,7 @@ class exhibitorsAdm {
         this.#approvalsTable = new Tabulator('#' + groupid + '-app-table-div', {
             data: data.approvals,
             layout: "fitDataTable",
+            index: 'id',
             pagination: data.approvals.length > 10,
             paginationSize: 25,
             paginationElement: document.getElementById(groupid + '-tabAppPaginationDiv'),
@@ -1907,6 +1919,7 @@ class exhibitorsAdm {
                 show_message(data.message, 'success')
             if (this.#approvalRow) {
                 this.#approvalRow.update(data.info);
+                this.#approvalRow.reformat();
             }
         }
     }
@@ -2057,6 +2070,11 @@ class exhibitorsAdm {
             if (this.#debug & 8)
                 console.log(exhRow);
             this.#spacesTable.updateData(exhRow);
+            // id is a field in the row, not an exhRow index, we need to find the matching row.
+
+            let row = this.#spacesTable.getRow(exhRow[0]['id']);
+            if (row)
+                row.reformat();
             if (data.hasOwnProperty('summary'))
                document.getElementById('summary_div').innerHTML = this.drawSummary(data, false);
         }

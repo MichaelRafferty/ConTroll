@@ -54,14 +54,13 @@ if ($_POST && $_POST['transid']) {
 
 // get the information for this transaction
 $issueSQL = <<<EOS
-SELECT t.id, t.ccPaymentId, t.paymentStatus, t.checkoutId, t.create_date, t.complete_date, t.perid, t.userid, t.withtax, t.paid, 
-       t.type, t.orderId, t.lastUpdate, TIMESTAMPDIFF(MINUTE, t.lastUpdate, NOW()) as minutes, t.paymentInfo, p.fullName,
+SELECT t.id, t.ccPaymentId, t.paymentStatus, IFNULL(t.checkoutId, '') AS checkoutId, t.create_date, t.complete_date, t.perid, t.userid, 
+       t.withtax, t.paid, t.type, t.orderId, t.lastUpdate, TIMESTAMPDIFF(MINUTE, t.lastUpdate, NOW()) as minutes, t.paymentInfo, p.fullName,
        y.id AS payTableId, IFNULL(y.status, '') AS cardStatus, IFNULL(y.ccPaymentId, '') AS cardPaymentId, y.type AS paymentType
 FROM transaction t
 JOIN perinfo p ON t.perid = p.id
 LEFT OUTER JOIN payments y ON t.id = y.transid AND y.type NOT IN ('coupon', 'discount')
-WHERE t.conid = ? AND t.id = ? AND (t.checkoutId IS NOT NULL OR y.type != 'credit') AND 
-    (IFNULL(t.paymentStatus,'') NOT IN ('COMPLETED', 'CANCELED') OR IFNULL(y.status,'') = 'APPROVED')
+WHERE t.conid = ? AND t.id = ? AND (IFNULL(t.paymentStatus,'') NOT IN ('COMPLETED', 'CANCELED') OR IFNULL(y.status,'') = 'APPROVED')
 ORDER BY minutes DESC;
 EOS;
 
@@ -77,9 +76,9 @@ $issueR->free();
 
 $message = '';
 // do we have a hanging payment type issue
-if ($issue['paymentType'] != 'credit') {
+if ($issue['paymentType'] != 'credit' || $issue['checkoutId'] == '') {
     $changed = false;
-    // this is not a credit card payment, if payment status is APPROVED, set it to completed
+    // this is not a credit card payment, or it's not a terminal issue, if payment status is APPROVED, set it to completed
     if ($issue['cardStatus'] == 'APPROVED') {
         $updPaySQL = <<<EOS
 UPDATE payments

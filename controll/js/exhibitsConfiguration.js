@@ -872,17 +872,17 @@ class exhibitssetup {
         if (config.useGL == 1) {
             columns.push(
                 {title: "Sales GL Num", field: "revenueGlNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
                 {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true,  },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true,  },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
                 {title: "Fee GL Num", field: "mailinGLNum", headerWordWrap: true, headerSort: true, width: 320,
-                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                    editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                     formatter: "lookup", formatterParams: glEditorList,
                     headerFilter: true, headerFilterParams: {values: glEditorList},
                 },
@@ -961,7 +961,7 @@ class exhibitssetup {
                 width: 100,
                 headerFilter: true,
                 headerFilterParams: {values: this.#regionYearsListArr},
-                editor: "list", editorParams: {values: this.#regionYearsListArr,  autocomplete: true,},
+                editor: "list", editorParams: {values: this.#regionYearsListArr, },
                 validator: "required",
                 formatter: "lookup", formatterParams: this.#regionYearsListArr,
             },
@@ -983,7 +983,7 @@ class exhibitssetup {
         if (config.useGL == 1)
             columns.push(
             {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                editor: "list", editorParams: {values: glEditorList,  autocomplete: true,},
+                editor: "list", editorParams: {values: glEditorList,  autocomplete: true, listOnEmpty: true,},
                 formatter: "lookup", formatterParams: glEditorList,
                 headerFilter: true, headerFilterParams: {values: glEditorList}, }
             );
@@ -1048,7 +1048,7 @@ class exhibitssetup {
                 {
                     title: "&bigstar;Exhibits Space", field: "spaceId", width: 200, headerSort: true, headerWordWrap: true,
                     headerFilter: true, headerFilterParams: {values: this.#spacesListArr}, validator: "required",
-                    editor: "list", editorParams: {values: this.#spacesListArr, autocomplete: true,},
+                    editor: "list", editorParams: {values: this.#spacesListArr,},
                     formatter: "lookup", formatterParams: this.#spacesListArr,
                 },
                 {
@@ -1085,7 +1085,7 @@ class exhibitssetup {
             if (config.useGL == 1)
                 columns.push(
                     {title: "Default GL Num", field: "glNum", headerWordWrap: true, headerSort: true, width: 320,
-                        editor: "list", editorParams: {values: glEditorList, autocomplete: true, },
+                        editor: "list", editorParams: {values: glEditorList, autocomplete: true, listOnEmpty: true, },
                         formatter: "lookup", formatterParams: glEditorList,
                         headerFilter: true, headerFilterParams: {values: glEditorList}, }
                 );
@@ -1350,6 +1350,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("shortname"));
                 _this.checkRegionsUndoRedo();
             }
+            row.getCell('regionType').edit();
         });
     }
 
@@ -1526,6 +1527,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("ownerName"));
                 _this.checkYearsUndoRedo();
             }
+            row.getCell('exhibitsRegion').edit();
         });
     }
 
@@ -1724,6 +1726,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("shortname"));
                 _this.checkSpacesUndoRedo();
             }
+            row.getCell('exhibitsRegionYear').edit();
         });
     }
 
@@ -1881,6 +1884,7 @@ class exhibitssetup {
                 setCellChanged(row.getCell("requestable"));
                 _this.checkSpacePricesUndoRedo();
             }
+            row.getCell('spaceId').edit();
         });
     }
 

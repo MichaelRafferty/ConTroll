@@ -106,6 +106,9 @@ if (array_key_exists('onedaycoupons', $con)) {
 } else {
     $onedaycoupons = 0;
 }
+if (array_key_exists('scroll', $_REQUEST))
+    $config_vars['scroll'] = $_REQUEST['scroll'];
+
 // compute if there are inclusive taxs on membership items.  Portal only cares about membership items, the rest apply to other areas
 $taxes = getTaxRates();
 $mbrTaxes = [];
@@ -305,7 +308,7 @@ LEFT OUTER JOIN newperson np ON tp.newperid = np.id
 LEFT OUTER JOIN perinfo rp ON r.perid = rp.id
 LEFT OUTER JOIN newperson rn ON r.newperid = rn.id
 WHERE
-    status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated') AND
+    r.status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated') AND
     r.conid >= ? AND (r.perid = ? OR r.newperid = ?)
 ORDER BY m.sort_order, create_date;
 EOS;
@@ -473,7 +476,7 @@ WITH ppl AS (
         IFNULL(tp.perid, t.perid) AS transPerid,
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM perinfo p
-    LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
+    LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND r.status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
     LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON m.memCategory = mc.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
@@ -506,7 +509,7 @@ WITH ppl AS (
         IFNULL(tp.perid, t.perid) AS transPerid,
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM newperson p
-    LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
+    LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND r.status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
     LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
@@ -560,7 +563,7 @@ WITH ppl AS (
         IFNULL(tp.perid, t.perid) AS transPerid,
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM perinfo p
-    LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
+    LEFT OUTER JOIN reg r ON p.id = r.perid AND r.conid >= ? AND r.status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
     LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
@@ -594,7 +597,7 @@ WITH ppl AS (
         IFNULL(tp.perid, t.perid) AS transPerid,
         IFNULL(tp.newperid, t.newperid) AS transNewPerid, t.type AS transactionType
     FROM newperson p
-    LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
+    LEFT OUTER JOIN reg r ON p.id = r.newperid AND r.conid >= ? AND r.status IN  ('unpaid', 'paid', 'plan', 'upgraded', 'donated')
     LEFT OUTER JOIN memLabel m ON m.id = r.memId AND m.mdId = r.mldId
     LEFT OUTER JOIN memCategories mc ON mc.memCategory = m.memCategory
     LEFT OUTER JOIN ageList a ON m.memAge = a.ageType AND r.conid = a.conid
@@ -824,7 +827,7 @@ foreach ($allMemberships as $key => $membership) {
         }
     }
 }
-if ($numExpired > 0 || $numUnpaidIssues > 0) {
+if ($numExpired > 0 ) { // || $numUnpaidIssues > 0) {
     $disablePay = ' disabled';
 }
 

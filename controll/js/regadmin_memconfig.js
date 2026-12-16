@@ -33,8 +33,8 @@ class memsetup {
     #next_conid = null;
 
     // constants
-    #enumYN = ['Y', 'N'];
-    #enumNYS = ['N', 'Y', 'S'];
+    #enumYN = { N: 'No', Y: 'Yes' };
+    #enumNYS = { N: 'No', Y: 'Yes', S: 'Suppress'};
     #ageColumns= [
         {rowHandle: true, formatter: "handle", frozen: true, width: 30, minWidth: 30, maxWidth: 30, headerSort: false},
         {field: "agekey", visible: false},
@@ -69,11 +69,13 @@ class memsetup {
         {
             title: "Req Emer Contact", field: "emergencyContactReq",
             headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumNYS,},
+            formatter: "lookup", formatterParams: this.#enumNYS,
             editable: adminEditable, editor: "list", editorParams: {values: this.#enumNYS,}, width: 90, validator: "required"
         },
         {
             title: "Verify Ann-ually", field: "verify",
             headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+            formatter: "lookup", formatterParams: this.#enumYN,
             editable: adminEditable, editor: "list", editorParams: {values: this.#enumYN,}, width: 90, validator: "required"
         },
         {
@@ -287,6 +289,7 @@ class memsetup {
                     },
                     {
                         title: "Active", field: "active", headerSort: true, editable: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editor: "list", editorParams: {values: this.#enumYN,}, validator: "required"
                     },
                     {title: "Sort Order", field: "sortorder", headerSort: true, visible: false},
@@ -344,21 +347,25 @@ class memsetup {
                     {
                         title: "Only One", field: "onlyOne",
                         headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editable: adminEditable, editor: "list", editorParams: {values: this.#enumYN,}, width: 70, validator: "required"
                     },
                     {
                         title: "Stand Alone", field: "standAlone",
                         headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editable: adminEditable, editor: "list", editorParams: {values: this.#enumYN,}, width: 75, validator: "required"
                     },
                     {
                         title: "Var. Price", field: "variablePrice",
                         headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editable: adminEditable, editor: "list", editorParams: {values: this.#enumYN,}, width: 70, validator: "required"
                     },
                     {
                         title: "Tax", field: "taxable",
                         headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editor: "list", editorParams: {values: this.#enumYN,}, width: 70, validator: "required"
                     },
                     {
@@ -368,6 +375,7 @@ class memsetup {
                     {
                         title: "Active", field: "active",
                         headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumYN,},
+                        formatter: "lookup", formatterParams: this.#enumYN,
                         editable: actEditable, editor: "list", editorParams: {values: this.#enumYN,}, validator: "required"
                     },
                     {title: "Sort Order", field: "sortorder", headerSort: true, visible: false},

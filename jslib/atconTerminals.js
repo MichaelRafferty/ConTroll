@@ -94,14 +94,16 @@ class Terminals {
     termActions(cell, formatterParams, onRendered) { //plain text value
         let data = cell.getData();
         let btns = "";
-        btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-            ' onclick="terminals.details(\'' + data.name + '\')">Details</button>';
-        btns += '<button class="btn btn-secondary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-            ' onclick="terminals.refreshStatus(\'' + data.name + '\')">Refresh</button>';
+        if (terminals) {
+            btns += '<button class="btn btn-primary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                ' onclick="terminals.details(\'' + data.name + '\')">Details</button>';
+            btns += '<button class="btn btn-secondary me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                ' onclick="terminals.refreshStatus(\'' + data.name + '\')">Refresh</button>';
 
-        if (!data.currentOrder) {
-            btns += '<button class="btn btn-warning me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
-                ' onclick="terminals.deleteTerminal(\'' + data.name + '\')">Delete</button>';
+            if (!data.currentOrder) {
+                btns += '<button class="btn btn-warning me-1" style = "--bs-btn-padding-y: .0rem; --bs-btn-padding-x: .3rem; --bs-btn-font-size: .75rem;" ' +
+                    ' onclick="terminals.deleteTerminal(\'' + data.name + '\')">Delete</button>';
+            }
         }
 
         return btns;
@@ -169,6 +171,10 @@ class Terminals {
             url: "scripts/admin_createTerminal.php",
             data: postData,
             success: function (data, textstatus, jqxhr) {
+                if (data['error'] !== undefined) {
+                    show_message("Terminal " + name + " could not be created, seek assistance.", 'error', 'add_result_message');
+                    return;
+                }
                 checkRefresh(data);
                 terminals.createTerminalSuccess(data);
             },
@@ -298,6 +304,7 @@ class Terminals {
 
     // refresh the status, use the status call to fetch the non controll status, and then fetch the database item
     refreshStatus(terminal, silent = false) {
+        clear_message();
         let postData = {
             ajax_request_action: 'refreshStatus',
             terminal: terminal,
@@ -307,6 +314,10 @@ class Terminals {
             url: "scripts/admin_getTerminalStatus.php",
             data: postData,
             success: function (data, textstatus, jqxhr) {
+                if (data['error'] !== undefined) {
+                    show_message("Terminal " + terminal + " not found", 'error');
+                    return;
+                }
                 checkRefresh(data);
                 terminals.refreshStatusSuccess(terminal, silent, data)
             },

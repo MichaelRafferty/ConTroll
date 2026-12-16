@@ -28,6 +28,9 @@ $config_vars['required'] = getConfValue('reg', 'required', 'addr');
 $defaultCountry = strtoupper(getConfValue('con', 'defaultCountry', 'USA'));
 $countryOptions = loadCountryOptions($defaultCountry);
 $config_vars['defaultCountry'] = $defaultCountry;
+if (array_key_exists('scroll', $_REQUEST)) {
+    $config_vars['scroll'] = $_REQUEST['scroll'];
+}
 
 $loginId = null;
 $loginType = null;

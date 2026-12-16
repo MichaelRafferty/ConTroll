@@ -129,10 +129,13 @@ function drawChangeEmailModal() : void {
                         </div>
                         <div class="row mt-2" id='changeEmailAskAdd' hidden>
                             <div class='col-sm-auto'>
-                                <button class='btn btn-sm btn-primary' type='button' onclick='portal.addIdentity(1);'>
+                                <button class='btn btn-sm btn-primary' type='button' id='addNewIdentity' onclick='portal.addIdentity(1);'>
                                     Yes, start the process to add a new email identity.
                                 </button>
                             </div>
+                        </div>
+                        <div class="row mt-2">
+                            <div class="col-sm-12" id='identity_result_message'></div>
                         </div>
                     </div>
                 </div>

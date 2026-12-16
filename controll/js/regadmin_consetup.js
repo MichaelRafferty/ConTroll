@@ -501,18 +501,18 @@ class consetup {
                 {title: "Con ID", field: "conid", width: 70, headerWordWrap: true, headerFilter: true, headerHozAlign: "right", hozAlign: "right",},
                 {
                     title: "Category", field: "memCategory",
-                    editor: "list", editorParams: {values: data['memCats'], autocomplete: true, },
+                    editor: "list", editorParams: {values: data['memCats'], autocomplete: true, listOnEmpty: true, },
                     headerFilter: true, headerFilterParams: {values: data['memCats']}
                 },
                 {
                     title: "Type", field: "memType",
-                    editor: "list", editorParams: {values: data['memTypes'], autocomplete: true, },
+                    editor: "list", editorParams: {values: data['memTypes'], autocomplete: true, listOnEmpty: true, },
                     headerFilter: true,
                     headerFilterParams: {values: data['memTypes'],}
                 },
                 {
                     title: "Age", field: "memAge",
-                    editor: (this.#ageListSame ? "list" : ageListEditor), editorParams: {values: data['ageTypes'], autocomplete: true, },
+                    editor: (this.#ageListSame ? "list" : ageListEditor), editorParams: {values: data['ageTypes'], autocomplete: true, listOnEmpty: true, },
                     headerFilter: (this.#ageListSame ? true : "input"), headerFilterParams: {values: data['ageTypes'],},
                 },
                 {
@@ -1197,7 +1197,7 @@ class consetup {
         $.ajax({
             url: script,
             method: 'POST',
-            data: { year: this.#setup_type, type: 'datelist' },
+            data: { year: this.#setup_type, type: 'all' },
             success: function (data, textStatus, jhXHR) {
                 if (data['error']) {
                     show_message(data['error'], 'error');
@@ -1206,8 +1206,10 @@ class consetup {
                 checkRefresh(data);
                 if (data['year'] == 'current') {
                     current.draw_daterange(data['year'], data, textStatus, jhXHR);
+                    current.draw_memlist(data['year'], data, textStatus, jhXHR);
                 } else {
                     next.draw_daterange(data['year'], data, textStatus, jhXHR);
+                    next.draw_memlist(data['year'], data, textStatus, jhXHR);
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {

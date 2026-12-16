@@ -372,6 +372,10 @@ function startEndDateToNextYear($datestr) : string {
         }
         else if ($day != $lastDay) {
             $day += $dow - $nyDow;
+            if ($day > $lastDay)
+                $day -= 7;
+            if ($day < 1)
+                $day += 7;
         }
     }
 
