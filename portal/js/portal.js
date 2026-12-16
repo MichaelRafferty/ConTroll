@@ -126,7 +126,6 @@ class Portal {
     #payAllList = null;
     #paySelectedList = null;
     #selectIds = null;
-    #selectIdKeys = null;
     #selectMems = null;
     #orderMemberships = null;
     #planAllorPartial = null;
@@ -967,12 +966,13 @@ class Portal {
 
             unpaids++;
             mem.payThis = 1;
-            this.#payAllList.push(make_copy(mem));
             mem.payThis = 0;
-            this.#selectMems['other-' + mem.regid] = mem;
             let price = this.#currencyFmt.format(Number(mem.actPrice).toFixed(2));
             let paid = this.#currencyFmt.format(Number(Number(mem.actPaid) + Number(mem.actCouponDiscount)).toFixed(2))
             let bal = Number(Number(mem.actPrice) - (Number(mem.actPaid) + Number(mem.actCouponDiscount))).toFixed(2);
+            mem.bal = bal;
+            this.#payAllList.push(make_copy(mem));
+            this.#selectMems['other-' + mem.regid] = make_copy(mem);
             html += `
         <div class="row">
             <div class="col-sm-1" style="text-align: right">
@@ -1044,7 +1044,6 @@ class Portal {
         }
         this.#paymentDueBody.innerHTML = html;
         this.#paymentDueModal.show();
-        this.#selectIdKeys = Object.keys(this.#selectIds);
         this.#selectIds = {};
         for (let idkey of Object.keys(this.#selectMems)) {
             this.#selectIds[idkey] = {};
@@ -1081,8 +1080,8 @@ class Portal {
                         // check if it is on a controlled memCategory
                         if (config.needWSFSCategoryList.includes(',' + dmem.memCategory + ',')) {
                             // we have a controlled item, add it to the controlls list and add this item to the need for this record
-                            this.#selectIds[idkey].controls.push(this.#selectIds[depkey].dom);
-                            this.#selectIds[depkey].needs = this.#selectIds[idkey].dom;
+                            this.#selectIds[idkey].controls.push(depkey);
+                            this.#selectIds[depkey].needs = idkey;
                         }
                     }
                 }
@@ -1105,13 +1104,27 @@ class Portal {
         if (config.worldcon != 0) {
             let key = 'other-' + id;
             if (checked) {
-                if (this.#selectIds[key].needs != null)
-                   this.#selectIds[key].needs.checked = checked;
+                if (this.#selectIds[key].needs != null) {
+                    // check if it is already checked
+                    let needskey = this.#selectIds[key].needs;
+                    if (!this.#selectIds[needskey].dom.checked) {
+                        // not checked, so check it and add it to the balance
+                        this.#selectIds[needskey].dom.checked = checked;
+                        // get the balance for this row...
+                        this.#partialPayAmt += Number(this.#selectIds[needskey].mem.bal);
+                    }
+                }
             } else {
                 if (this.#selectIds[key].controls != null) {
                     let controls = this.#selectIds[key].controls;
                     for (let i = 0; i < controls.length; i++) {
-                        controls[i].checked = checked;
+                        // is what it controls checked?
+                        let controlsItem = this.#selectIds[controls[i]];
+                        if (controlsItem.dom.checked) {
+                            controlsItem.dom.checked = checked;
+                            this.#partialPayAmt -= Number(controlsItem.mem.bal);
+                        }
+                        controlsItem.checked = checked;
                     }
                 }
             }
