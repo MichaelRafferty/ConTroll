@@ -432,6 +432,15 @@ DELIMITER ;
 ALTER TABLE payorPlans ADD COLUMN orderId varchar(64) DEFAULT NULL
     COMMENT 'For Square all payments against the plan must use the same order, as a partial payment, this is the Square Order ID for the plan';
 
+ALTER TABLE taxable ADD COLUMN hint varchar(256) DEFAULT "" COMMENT 'a hit to explain which purchased this taxable item effects' AFTER label;
+UPDATE taxable SET hint = 'Memberships with the Taxable Field set to YES in their Membership Category' WHERE item = 'taxableMem';
+UPDATE taxable SET hint = 'Memberships with the Taxable Field set to NO in their Membership Category' WHERE item = 'nontaxMem';
+UPDATE taxable SET hint = 'Any Artist (exhibitor portal type ''artist''' WHERE item = 'artSpace';
+UPDATE taxable SET hint = 'Any Fan Table (exhibitor portal type ''fan''' WHERE item = 'fanSpace';
+UPDATE taxable SET hint = 'Any Exhibit Hall Table (exhibitor portal type ''exhibits''' WHERE item = 'exhibitSpace';
+UPDATE taxable SET hint = 'Any Vendor/Dealer Table (exhibitor portal type ''vendor''' WHERE item = 'vendorSpace';
+UPDATE taxable SET hint = 'Reserved for future use, currently not used' WHERE item = 'otherFees';
+
 INSERT INTO patchLog(id, name) VALUES(60, 'Release 2.4');
 
 SELECT 'Now run the memMapCleanup.php script in the install directory'
