@@ -545,12 +545,14 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 ]);
 
                 // apply taxes to badge memberships based on the taxable override flags for taxable vs. non taxable
-                if ($hasTax && array_key_exists('newplan', $results) && $results['newplan'] != 1) {
-                    // create the Line Item tax record, if there is a tax rate, and the membership is taxable
-                    $taxArray = buildSquareAppliedTaxArray($badgeTaxable, $lineid);
-                    if ($needTaxes == false)
-                        $needTaxes = count($taxArray) > 0;
-                    $item->setAppliedTaxes($taxArray);
+                if ($hasTax) {
+                    if (!(array_key_exists('newplan', $results) && $results['newplan'] != 1)) {
+                        // create the Line Item tax record, if there is a tax rate, and the membership is taxable
+                        $taxArray = buildSquareAppliedTaxArray($badgeTaxable, $lineid);
+                        if ($needTaxes == false)
+                            $needTaxes = count($taxArray) > 0;
+                        $item->setAppliedTaxes($taxArray);
+                    }
                 }
 
                 if (array_key_exists('newplan', $results) && $results['newplan'] == 1) {
@@ -659,7 +661,8 @@ function cc_buildOrder($results, $useLogWrite = false, $locationId = null) : arr
                 ]);
 
                 // apply taxes to spaces based on the space taxable flag
-                if ($hasTax /*&& array_key_exists('newplan', $results) && $results['newplan'] != 1*/) {
+                if ($hasTax /* TODO: for spaces in plans, do this or the defer item in badges for the sapces
+                        && array_key_exists('newplan', $results) && $results['newplan'] != 1*/) {
                     // create the Line Item tax record, if there is a tax rate, and the membership is taxable
                     // need to determine the type of space
                     $taxArray = buildSquareAppliedTaxArray($spaceType, $lineid);
