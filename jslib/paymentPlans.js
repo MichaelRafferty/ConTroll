@@ -310,7 +310,7 @@ class PaymentPlans {
 `;
             html += '<button class="btn btn-sm btn-primary pt-0 pb-0 ms-0 me-0" onclick="paymentPlans.selectPlan(' +
                 keys[row] + ",'" + from + "'" + ');">' +
-                'Select As Shown PlN<br/>' + plan.name + `</button>
+                'Select As Shown Plan<br/>' + plan.name + `</button>
         </div>
         <div class="col-sm-1 ms-0 me-0">
 `;
