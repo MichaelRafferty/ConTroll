@@ -195,6 +195,7 @@ class taxConfig {
                         headerSort:false,  hozAlign: "center", width: 100, },
                     {title: "Taxable (editable)", headerWordWrap: true, field: "taxable", editor: 'list', editorParams: { values: ['-', 'Y', 'N'], },
                         headerSort:false, hozAlign: "center", width: 100 },
+                    {title: "Hint", field: "hint", headerSort:false, formatter: 'textarea', minWidth: 600, },
                 ],
             });
             this.#taxItemsTable.on("cellEdited", taxItemCellChanged);

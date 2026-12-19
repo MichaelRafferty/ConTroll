@@ -253,7 +253,7 @@ EOS;
     }
 
     $QQ = <<<EOS
-SELECT item, label, defaultValue
+SELECT item, label, hint, defaultValue
 FROM taxable
 ORDER BY sortOrder;
 EOS;

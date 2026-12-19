@@ -310,7 +310,7 @@ class PaymentPlans {
 `;
             html += '<button class="btn btn-sm btn-primary pt-0 pb-0 ms-0 me-0" onclick="paymentPlans.selectPlan(' +
                 keys[row] + ",'" + from + "'" + ');">' +
-                'Select As Shown<br/>' + plan.name + `</button>
+                'Select As Shown Plan<br/>' + plan.name + `</button>
         </div>
         <div class="col-sm-1 ms-0 me-0">
 `;
@@ -318,7 +318,7 @@ class PaymentPlans {
             if (plan.modify == 'Y') {
                 html += '<button class="btn btn-sm btn-primary pt-0 pb-0 ms-0 me-0" onclick="paymentPlans.customizePlan(' +
                     keys[row] + ",'" + from + "'" + ');">' +
-                    'Customize<br/>' + plan.name + '</button>';
+                    'Customize Plan<br/>' + plan.name + '</button>';
             }
             html += `
         </div>
@@ -475,13 +475,13 @@ class PaymentPlans {
                 break;
         }
 
-        this.#computedPlan.totalAmountDue = (match.nonPlanAmt + match.planAmt).tofixed(2);
-        this.#computedPlan.currentPayment = (match.nonPlanAmt + match.downPayment).tofixed(2);
+        this.#computedPlan.totalAmountDue = (match.nonPlanAmt + match.planAmt).toFixed(2);
+        this.#computedPlan.currentPayment = (match.nonPlanAmt + match.downPayment).toFixed(2);
         this.#computedPlan.numPayments = match.maxPayments;
         this.#computedPlan.daysBetween = match.daysBetween;
-        this.#computedPlan.paymentAmt = match.paymentAmt.tofixed(2);
-        this.#computedPlan.balanceDue = match.balanceDue.tofixed(2);
-        this.#computedPlan.downPayment = match.downPayment.tofixed(2);
+        this.#computedPlan.paymentAmt = match.paymentAmt.toFixed(2);
+        this.#computedPlan.balanceDue = match.balanceDue.toFixed(2);
+        this.#computedPlan.downPayment = match.downPayment.toFixed(2);
 
         this.#customizePlanBody.innerHTML = html;
         this.#customizePlanSubmit.innerHTML = 'Create Plan and pay amount due today of ' + this.#computedPlan.currentPayment;
