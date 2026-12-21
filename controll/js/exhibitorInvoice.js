@@ -16,6 +16,7 @@ class ExhibitorInvoice {
     #payCheckno = null;
     #payCcauth = null;
     #payButton = null;
+    #noChargeButton = null;
     #overrideButton = null;
     #payAmt = null;
     #totalInvCost = null;
@@ -62,6 +63,7 @@ class ExhibitorInvoice {
         this.#payCcauth = document.getElementById('pay-ccauth');
         this.#payDescription = document.getElementById('pay-desc');
         this.#payButton = document.getElementById('card-button');
+        this.#noChargeButton = document.getElementById('zeropay-button');
         this.#overrideButton = document.getElementById('pay-override-pay');
         this.#payAmt = document.getElementById('pay-amt');
         this.#totalInvCost = document.getElementById('vendor_inv_cost');
@@ -79,10 +81,12 @@ class ExhibitorInvoice {
         if (this.#totalAmountDue == 0) {
             this.#payButton.disabled = false;
             this.#paymentDiv.hidden = true;
+            this.#noChargeButton.hidden = false;
         } else {
             this.#payButton.disabled = !(document.getElementById('pt-cash').checked ||
                 document.getElementById('pt-check').checked || document.getElementById('pt-credit').checked)
             this.#paymentDiv.hidden = false;
+            this.#noChargeButton.hidden = true;
             this.#payRow = null;
         }
     }
@@ -152,7 +156,7 @@ class ExhibitorInvoice {
         this.#membershipCostdiv.hidden = (this.#includedMemberships == 0 && this.#additionalMemberships == 0);
 
         this.#exhibitorInvoiceModal.show();
-        this.#updatePaymentDiv();
+        this.#paymentDiv.hidden = true;
     }
 
 // update invoice for the Cost of Memberships and total Cost when an additional member is started
@@ -171,7 +175,6 @@ class ExhibitorInvoice {
         if (config.debug & 1)
             console.log('After adding this.#totalSpacePrice: ' + String(this.#totalAmountDue));
         this.#totalInvCost.innerHTML = Number(this.#totalAmountDue).toFixed(2);
-        this.#updatePaymentDiv();
     }
 
 // setPayType: shows/hides the appropriate fields for that payment type
@@ -333,8 +336,8 @@ class ExhibitorInvoice {
             while (this.#currentOrdinal < this.#includedMemberships) {
                 this.#currentPrefix = 'i_' + this.#currentOrdinal + '_';
                 profile = inclProfiles[this.#currentOrdinal];
-                if (document.getElementById(this.#currentPrefix + 'fname').value != '' ||
-                    document.getElementById(this.#currentPrefix + 'lname').value != '') {
+                if (document.getElementById(this.#currentPrefix + 'fname').value.trim() != '' ||
+                    document.getElementById(this.#currentPrefix + 'lname').value.trim() != '') {
                     let message = inclProfiles[this.#currentOrdinal].validate(null, 'inv_result_message', incrPayValidate, payValidate, '', true);
                     if (message == 'stop') // usps is doing it's work, don't proceed
                         return;
@@ -354,8 +357,8 @@ class ExhibitorInvoice {
         while (this.#currentOrdinal < this.#additionalMemberships) {
             this.#currentPrefix = 'a_' + this.#currentOrdinal + '_';
             profile = addlProfiles[this.#currentOrdinal];
-            if (document.getElementById(this.#currentPrefix + 'fname').value != '' ||
-                document.getElementById(this.#currentPrefix + 'lname').value != '') {
+            if (document.getElementById(this.#currentPrefix + 'fname').value.trim() != '' ||
+                document.getElementById(this.#currentPrefix + 'lname').value.trim() != '') {
                 let message = addlProfiles[this.#currentOrdinal].validate(null, 'inv_result_message', incrPayValidate, payValidate, '', true);
                 if (message == 'stop') // usps is doing it's work, don't proceed
                     return;
@@ -391,7 +394,8 @@ class ExhibitorInvoice {
         if (config['debug'] & 1)
             console.log(data);
         let submitId = document.getElementById('total_with_tax_btn');
-        submitId.disabled = false;
+        if (submitId)
+            submitId.disabled = false;
         if (data.orderRtn == null) {
             show_message('There was an unexpected error, please seek assistance.', 'error', 'inv_result_message');
             return;
@@ -491,7 +495,7 @@ class ExhibitorInvoice {
         let id = document.getElementById('vendor_pay_mbr_cost');
         if (id)
             id.innerHTML = currencyFmt.format(Number(membershipCost).toFixed(2));
-        let totalPreOrder = data.results.preTaxAmt;
+        let totalPreOrder = data.results.netAmount;
         id = document.getElementById('vendor_pay_cost');
         if (id)
             id.innerHTML = currencyFmt.format(Number(totalPreOrder).toFixed(2));
@@ -516,6 +520,7 @@ class ExhibitorInvoice {
         document.getElementById('pay-desc').value = '';
 
         this.#exhibitorPaymentModal.show();
+        this.#updatePaymentDiv();
     }
 
     // process payment
@@ -540,6 +545,7 @@ class ExhibitorInvoice {
         }
         clear_message('inv_result_message');
         let _this = this;
+        let submitId = document.getElementById('total_with_tax_btn');
         $.ajax({
             url: 'scripts/exhibitorsSpaceOrder.php',
             method: 'POST',
@@ -550,16 +556,19 @@ class ExhibitorInvoice {
                     console.log(data);
                 if (data['error']) {
                     show_message(data['error'], 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'error') {
                     show_message(data['data'], 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'success') {
                     _this.getPaymentInfo(data);
                     return;
                 } else {
                     show_message('There was an unexpected error, please email ' + config['vemail'] + ' to let us know.  Thank you.', 'error', 'inv_result_message');
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
@@ -589,6 +598,7 @@ class ExhibitorInvoice {
         }
 
         let _this = this;
+        let submitId = document.getElementById(purchaseLabel);
         $.ajax({
             url: 'scripts/exhibitorsSpacePayment.php',
             method: 'POST',
@@ -598,12 +608,12 @@ class ExhibitorInvoice {
                     console.log(data);
                 if (data['error']) {
                     show_message(data['error'], 'error', 'pay_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'error') {
                     show_message(data['data'], 'error', 'pay_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 } else if (data['status'] == 'success') {
                     _this.#orderData = null;
                     if (doHide)
@@ -612,8 +622,8 @@ class ExhibitorInvoice {
                     return;
                 } else {
                     show_message('There was an unexpected error, please email ' + config['vemail'] + ' to let us know.  Thank you.', 'error', 'inv_result_message');
-                    let submitId = document.getElementById(purchaseLabel);
-                    submitId.disabled = false;
+                    if (submitId)
+                        submitId.disabled = false;
                 }
             }
         });
@@ -852,4 +862,32 @@ function orderCancel(doHide) {
         return;
 
     exhibitorInvoice.orderCancel(doHide);
+}
+
+function ageChanged(prefix, field) {
+    let type = prefix.substring(0, 1);
+    let num = Number(prefix.substring(2, prefix.length - 1));
+    let profile = null;
+    if (type == 'i')
+        profile = inclProfiles[num];
+    else
+        profile = addlProfiles[num];
+
+    if (profile == null)
+        return;
+
+    age = document.getElementById(prefix + field).value;
+    profile.setAge(age);
+}
+
+function buildOrder(doHide) {
+    if (exhibitorInvoice == null)
+        return;
+    exhibitorInvoice.buildOrder(doHide);
+}
+
+function pay(doHide) {
+    if (exhibitorInvoice == null)
+        return;
+    exhibitorInvoice.pay();
 }

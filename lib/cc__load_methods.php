@@ -110,6 +110,45 @@ function cc_planNotes($ep, $transId) : array {
     return $plan;
 }
 
+// Registration tax line items
+function cc_regTaxNotes($badge, $tax, $transid, $regid, $rowno) : array {
+    // notes for alexia: 'rtx.01'^memid^perid^newperid^transid^taxName^glnum
+    // metadata 10: rtx.01,memid,perid,newperid,planname,transid,taxName,glnum,regid,rowno
+
+    $version = 'rtx.01';
+    if (array_key_exists('perid', $badge))
+        $perid = cc__metaval($badge['perid']);
+    else
+        $perid = 'missing';
+
+    if (array_key_exists('newperid', $badge))
+        $newperid = cc__metaval($badge['newperid']);
+    else
+        $newperid = 'missing';
+
+    $taxName = cc__metaval($tax['taxName']);
+    if (array_key_exists('taxGL', $tax)) {
+        $glNum = $tax['taxGL'];
+    } else {
+        $glNum = '';
+    }
+
+    $reg['note'] = implode('^', array($version,$badge['memId'],$perid,$newperid,$transid,$taxName,$glNum));
+    $reg['metadata'] = array(
+        'version' => $version,
+        'memId' => cc__metaval($badge['memId']),
+        'perid' => $perid,
+        'newperid' => $newperid,
+        'transid' => cc__metaval($transid ),
+        'taxName' => cc__metaval($taxName),
+        'glNum' => cc__metaval($glNum),
+        'regId' => cc__metaval($regid),
+        'rowno' => cc__metaval($rowno),
+    );
+
+    return $reg;
+}
+
 // Exhibitor Space Payments
 function cc_spaceNotes($space, $transid, $incCount, $addCount) : array {
     // Note: sp.02,regionName,exhibitorId,incMbrAllowed,AddUsed,transid,glnum
@@ -144,23 +183,60 @@ function cc_spaceNotes($space, $transid, $incCount, $addCount) : array {
     return $space;
 }
 
-// exhibitor mail in fee
-function cc_mailFeeNotes($fee, $transid) : array {
-    // 'fee.02',name^feeGL
-    $version = 'mail.02';
-    if (array_key_exists('glNum', $fee))
-        $glNum = $fee['glNum'];
-    else
-        $glNum = '';
+// Exhibitor Space tax Payments
+    function cc_spaceTaxNotes($space, $transid, $tax): array {
+        // Note: sptx.01^regionName^transid^taxName^glnum
+        // MetaData: 9: sptx.01,regionName,exhibitorId,exhibitorNum,spaceId,transid,taxName,glnum
 
-    $fee['note'] = implode("^", array($version, $glNum));
-    $fee['metadata'] = array(
-        'version' => $version,
-        'regionName' => cc__metaval($fee['name']),
-        'transId' => cc__metaval($transid),
-        'glNum' => cc__metaval($glNum),
-    );
-    return $fee;
+        $version = 'sptx.01';
+        if (array_key_exists('taxGL', $tax)) {
+            $glNum = $tax['taxGL'];
+        } else {
+            $glNum = '';
+        }
+        $taxName = $tax['taxName'];
+        if (array_key_exists('exhibitorNumber', $space))
+            $exhNum = $space['exhibitorNumber'];
+        else
+            $exhNum = '';
+
+        $space['note'] = implode('^', array ($version, $space['regionName'], $space['exhibitorId'], $transid, $taxName, $glNum));
+
+        $space['metadata'] = array (
+            'version' => $version,
+            'regionName' => cc__metaval($space['regionName']),
+            'exhibitorId' => cc__metaval($space['exhibitorId']),
+            'exhibitorNumber' => cc__metaval($exhNum),
+            'spaceId' => cc__metaval($space['id']),
+            'transId' => cc__metaval($transid),
+            'taxName' => cc__metaval($taxName),
+            'glNum' => cc__metaval($glNum),
+        );
+
+        return $space;
+    }
+
+// Exhibitor Mail In Fee Notes
+function cc_mailFeeNotes($fee, $transid): array {
+    // Note: mif.01,transid,glnum
+    // MetaData: 9: mtf.01,transid,glnum
+
+        $version = 'mif.01';
+        if (array_key_exists('glNum', $fee)) {
+            $glNum = $fee['glNum'];
+        } else {
+            $glNum = '';
+        }
+
+        $space['note'] = implode('^', array ($version, $transid, $glNum));
+
+        $space['metadata'] = array (
+            'version' => $version,
+            'transId' => cc__metaval($transid),
+            'glNum' => cc__metaval($glNum),
+        );
+
+        return $space;
     }
 
 // plan deferement amounts

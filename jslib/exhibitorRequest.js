@@ -325,7 +325,16 @@ class ExhibitorRequest {
                         return;
                     }
                 }
-                exhibitors.spaceApprovalSuccess(data);
+                if (typeof exhibitors !== 'undefined')
+                    exhibitors.spaceApprovalSuccess(data);
+                else {
+                    if (data.status == 'error') {
+                        show_message(data.message, 'error');
+                    } else {
+                        if (data.message)
+                            show_message(data.message, 'success');
+                    }
+                }
             },
             error: showAjaxError
         })

@@ -1,18 +1,20 @@
 <?php
 // draw_login - draw the login options form
-function draw_login($config_vars, $result_message = '', $result_color = '', $why = 'continue to the portal') : void {
+function draw_login($config_vars, $result_message = '', $result_color = '', $why = 'continue to the Portal') : void {
     global $oauthProviders;
 
     $con = get_conf('con');
     $policies = getPolicies();
     $interests = getInterests();
+    if ($why == 'continue to the Portal')
+        $why = "Please log in to $why";
     ?>
  <!-- signin form (at body level) -->
     <div id='signin'>
         <div class='container-fluid form-floating'>
             <div class='row mb-2'>
                 <div class='col-sm-auto'>
-                    <h4>Please log in to <?php echo $why; ?>:</h4>
+                    <h4><?php echo $why; ?>:</h4>
                 </div>
             </div>
 <?php

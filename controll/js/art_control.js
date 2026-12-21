@@ -123,6 +123,8 @@ function findDuplicates(data) {
     for (const index in data) {
         let item = data[index];
         let key = item.item_key;
+        if (key == 0)
+            continue;
         let exhNum = item.exhibitorNumber;
         let extKey = exhNum + '_' + key;
         if(extendedKey[extKey]) {
@@ -149,7 +151,6 @@ function draw(data, textStatus, jqXHR) {
     document.getElementById('artControlPaginationDiv').hidden = data.art.length <= 50;
     if(itemTable != null) {
         itemTable.replaceData(data.art);
-        itemTable.setPagination(data.art.length > 50);
     } else {
         itemTable = new Tabulator('#artItems_table', {
             mxHeight: "800px",

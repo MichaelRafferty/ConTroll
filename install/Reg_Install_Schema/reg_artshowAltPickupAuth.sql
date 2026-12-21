@@ -16,7 +16,7 @@ CREATE TABLE `artshowAltPickupAuth` (
   `pickupPerid` int NOT NULL COMMENT 'perid (badgeId) of someone who can pick up bidderPerids purchased art items',
   `createdBy` int NOT NULL COMMENT 'perid of the art show cashier who created the relationship',
   `createDate` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'date/time the relationship was created',
-  `active` enum('N','Y') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y' COMMENT 'Y=active, N=inactive - for tracking when/who inactivated a relationship',
+  `active` enum('N','Y') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y' COMMENT 'Y=active, N=inactive - for tracking when/who inactivated a relationship',
   `deactivateDate` datetime DEFAULT NULL COMMENT 'date/time the relationship was deactivated',
   `deactivatedBy` int DEFAULT NULL COMMENT 'perid of the user who deactivated the relationship',
   PRIMARY KEY (`conid`,`bidderPerid`,`pickupPerid`),

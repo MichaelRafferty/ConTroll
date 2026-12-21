@@ -84,16 +84,13 @@ conname="ConTroll"
 ;   comma separated list of email domains that are allowed as email addresses in 'from:' type email addresses in the config files
 ;   and in exhibits configuration under owner email field.  No blanks are alloed in the list of email domains. (use ",", not ", ")
 emailDomains="convention.org,club.org"
-;;; Sales Tax Payment Items
-; This used to contaon the sales tax rate in percent, the invoice label for the tax, and the credit card uid.
-; This is now superceeded by the tax table under finance.
-; Do not use the three fields (taxRate, taxLabel,and taxuid) and delete from from the configuration file.
-;   The year roll over will automatically create the tax table entry from them, and uid it as tax1.
-;   if they are present and the tax table is empty.
-;   they are included only by reference.
 ;;; currency: the currency codes are the ones used by PHP to format currency.
 ;       This is the 3-letter ISO 4217 currency code indicating the currency to use.  See https://datahub.io/core/currency-codes
 currency="USD"
+;;; Rounding of transactions - many currencies now require rounding payments. This rounding is in currency units, for example:
+;;;     USD=100, it's cash rounding = 5, so thats $0.05, Iselandic Kroner = 1, its cash rounding is 100.  The default is 1.
+;;;     supported only for cash payments, default is 1.
+cashRounding=5
 ;;; Trend Graph Limits
 ; minComp: how far back to run the membership by year comparision graph, by id
 minComp="2021"
@@ -142,6 +139,7 @@ vendors=0 ; to enable vendor and artist admin tab debug statement (currently bit
 ;       cancel: actions related to a cancelled convention
 ;       controll: the controll back end
 ;       db: Items that are 'rollback' related, to undo change sets.  Used by merge and clean operations
+;       javascript: Any errors detected by the client javascript and sent to logError.php
 ;       reg: Items dealing with membership registrations across any section of the system
 ;       term: Items related to credit card processing (terminal mangement, order management, payment processing)
 ;       vendors: Exhibitor Space Payment related items (both controll and exhibitor portals)
@@ -153,6 +151,7 @@ artshow='/...PathtoLogDirectory.../artshowReg'
 cancel='/...PathtoLogDirectory.../cancel'
 controll='/...PathtoLogDirectory.../controll'
 db='/...PathtoLogDirectory.../db'
+javascript='/...PathtoLogDirectory.../javascript'
 logins='/...PathtoLogDirectory.../logins'
 reg='/...PathtoLogDirectory.../onlineReg'
 term='/...PathtoLogDirectory.../term'
@@ -255,6 +254,13 @@ oauthhrs=8
 ;   1: this is a worldcon require wsfs for attending status
 ;   0: this is not a worldcon, ignore wsfs memberships
 ; worldcon=
+;;; if Worldcon is a 1, for cancelling a WSFSnom when you buy a WSFS, you need the wsfsCategory and wsfsnomCategory.  These default to wsfs and wsfsnom if
+omitted
+; membership categories needed for wsfs rights and dependencies
+; wsfsCategory=wsfs
+; wsfsnomCategory=wsfsnom
+; needWSFSCategoryList is a CSV (no blanks), with a list of all membership categories that require a pre-existing wsfs membership
+; needWSFSCategoryList=supplement
 ;;; nomdate: cutoff for WSFS nominations memberships, memberships purchased before this date can nominate for the Hugos
 ; nomdate="YYYY/MM/DD"
 ;;; nomnom items: NomNom is the program used for voting.  It requires several values for communications.

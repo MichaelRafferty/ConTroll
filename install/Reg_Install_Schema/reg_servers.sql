@@ -11,9 +11,9 @@
 
 DROP TABLE IF EXISTS `servers`;
 CREATE TABLE `servers` (
-  `serverName` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
-  `address` varchar(64) COLLATE utf8mb4_general_ci NOT NULL,
-  `location` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `serverName` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `address` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `location` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `active` int NOT NULL DEFAULT '0',
   `local` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`serverName`)

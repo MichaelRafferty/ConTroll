@@ -1,2 +1,2 @@
-Current=59
-Text=This schema is current as of Patch 59 (p59_2.3.sql)
+Current=60
+Text=This schema is current as of Patch 60 (p60_2.4.sql)

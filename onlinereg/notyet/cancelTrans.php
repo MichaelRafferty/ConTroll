@@ -27,6 +27,7 @@ while($badgeA = $badgeR->fetch_assoc()) {
 }
 
 ?>
+<!DOCTYPE html>
 <html>
 <head>
 <title>Balticon Cancelation Page</title>

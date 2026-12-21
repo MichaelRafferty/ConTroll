@@ -11,8 +11,8 @@
 
 DROP TABLE IF EXISTS `oauthRefreshTokens`;
 CREATE TABLE `oauthRefreshTokens` (
-  `id` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
-  `accessTokenId` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
+  `id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `accessTokenId` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `expiresAt` datetime NOT NULL,
   `revoked` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),

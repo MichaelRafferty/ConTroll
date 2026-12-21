@@ -20,7 +20,7 @@ use Square\Types\DeviceCode;
 use Square\Types\Money;
 use Square\Types\CreateTerminalCheckoutResponse;
 
-function term_createDeviceCode($name, $locationId, $useLogWrite = false) : array | null {
+function term_createDeviceCode($name, $locationId, $regCode = null, $useLogWrite = false) : array | null {
     $cc = get_conf('cc');
     $squareDebug = getConfValue('debug', 'square', 0);
 
@@ -60,7 +60,7 @@ function term_createDeviceCode($name, $locationId, $useLogWrite = false) : array
     return null;
 }
 
-function term_getDevice($name, $useLogWrite = false) : array | null {
+function term_getDevice($name, $id = null, $useLogWrite = false) : array | null {
     $cc = get_conf('cc');
     $squareDebug = getConfValue('debug', 'square', 0);
 
@@ -88,7 +88,7 @@ function term_getDevice($name, $useLogWrite = false) : array | null {
         return $terminal;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API get device Exception', 'Terminal API get device code failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API get device Exception', 'Terminal API get device code failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);
@@ -97,7 +97,7 @@ function term_getDevice($name, $useLogWrite = false) : array | null {
     return null;
 }
 
-function term_getStatus($name, $useLogWrite = false) : array | null {
+function term_getStatus($name, $id = null, $useLogWrite = false) : array | null {
     $cc = get_conf('cc');
     $squareDebug = getConfValue('debug', 'square', 0);
 
@@ -264,7 +264,7 @@ EOS;
         return $response;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API get device by id Exception', 'Terminal API get device by id failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API get device by id Exception', 'Terminal API get device by id failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);
@@ -389,7 +389,7 @@ function term_getPayStatus($name, $payRef, $useLogWrite = false) : array | null 
         return $checkout;
     }
     catch (SquareApiException $e) {
-        sqterm_logException($name, $e, 'Terminal Square API pay request Exception', 'Terminal API pay status failed', $useLogWrite);
+        sqterm_logException($name, $e, 'Terminal Square API pay request Exception', 'Terminal API pay status failed', $useLogWrite, false);
     }
     catch (Exception $e) {
         sqterm_logException($name, $e, 'Terminal received error while calling Square', 'Error connecting to Square', $useLogWrite);

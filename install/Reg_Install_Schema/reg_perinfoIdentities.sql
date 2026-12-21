@@ -12,9 +12,9 @@
 DROP TABLE IF EXISTS `perinfoIdentities`;
 CREATE TABLE `perinfoIdentities` (
   `perid` int NOT NULL,
-  `provider` varchar(16) COLLATE utf8mb4_general_ci NOT NULL,
-  `email_addr` varchar(254) COLLATE utf8mb4_general_ci NOT NULL,
-  `subscriberID` varchar(254) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `provider` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `email_addr` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `subscriberID` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `creationTS` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `lastUseTS` timestamp NULL DEFAULT NULL,
   `useCount` int NOT NULL DEFAULT '0',

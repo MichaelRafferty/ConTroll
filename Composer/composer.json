@@ -1,21 +1,21 @@
 {
     "require": {
         "square/square": "*",
-        "symfony/mailer": "^7.2",
-        "symfony/amazon-mailer": "^7.2",
-        "aws/aws-sdk-php": "^3.307",
+        "symfony/mailer": "^8",
+        "symfony/amazon-mailer": "^8",
+        "aws/aws-sdk-php": "^3",
         "tinymce/tinymce": "^8",
-        "guzzlehttp/psr7": "^2.6",
-        "league/oauth2-client": "^2.7",
-        "league/oauth2-google": "^4.0",
-        "league/oauth2-facebook": "^2.2",
+        "guzzlehttp/psr7": "^3",
+        "league/oauth2-client": "^2",
+        "league/oauth2-google": "^5",
+        "league/oauth2-facebook": "^2",
         "erusev/parsedown": "^1.7",
         "phpoffice/phpspreadsheet": "^5",
         "lbuchs/webauthn": "^2.2",
-        "stripe/stripe-php": "^20.3",
-        "michaelkaefer/oauth2-amazon": "^1.0",
-        "untt/oauth2-microsoft": "^0.0.4",
-        "wohali/oauth2-discord-new": "^1.2"
+        "stripe/stripe-php": "*",
+        "michaelkaefer/oauth2-amazon": "^1",
+        "untt/oauth2-microsoft": "^0",
+        "wohali/oauth2-discord-new": "^1"
     },
     "config": {
         "allow-plugins": {

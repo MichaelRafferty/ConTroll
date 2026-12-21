@@ -265,6 +265,14 @@ class Find {
         });
 
         this.#addPersonBtn.disabled = false;
+        let _this = this;
+        if (config.perid) {
+            // wait for table to render, then start edit
+            setTimeout(() => {
+                _this.editPerson(config.perid);
+                config.perid = null;
+            }, 600);
+        }
     }
 
     // tabulator formatter for the id field
@@ -950,6 +958,8 @@ class Find {
                 { title: "State/Prov", field: 'state', formatter: findPerson.colorSet, headerSort: false, },
                 { title: "Post Code", field: 'zip', headerWordWrap: true, headerSort: false, },
                 { title: "Ctry", field: 'country', formatter: findPerson.colorSet, headerSort: false, },
+                { title: "Emergency Contact", field: 'emergencyContact', format: "textarea", formatter: findPerson.colorSet,
+                    headerWordWrap: true, headerSort: false, },
                 { title: "Act", field: 'active', formatter: findPerson.colorSet, headerSort: false, },
                 { title: "Ban", field: 'banned', formatter: findPerson.colorSet, headerSort: false, },
                 { title: "Decd", field: 'deceased', formatter: findPerson.colorSet, headerSort: false, },
@@ -1043,6 +1053,7 @@ class Find {
             emailAddr: profile.email(),
             email_addr: profile.email(),
             phone: profile.phone(),
+            emergencyContact: profile.emergencyContact(),
             managerId: this.#managerId.value,
             managerName: this.#managerName.innerHTML,
             active: this.#active.value,

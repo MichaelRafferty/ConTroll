@@ -128,6 +128,7 @@ Each etnry in the file that is online editable will contain the following prefix
     - `iX` = integer, with at most X digits
     - `dX,Y` = decimal, with at most X places and Y to the right of the decimal point
     - `sX` = fill in the blank single line string, with a max length of X
+    - `qX` = fill in the blank single line string, with a max length of X, but the value will be escaped with &quot; to prevent HTML injection
     - `tX,Y` = text area with X columns and Y rows. Newlines will be preserved in the text area.
     - `e` = valid email address
     - `v` = valid email address in the reg_admin.ini variable emailDomains (list of valid sending domains for this convention)

@@ -11,20 +11,20 @@
 
 DROP TABLE IF EXISTS `exhibitsRegionTypes`;
 CREATE TABLE `exhibitsRegionTypes` (
-  `regionType` varchar(16) COLLATE utf8mb4_general_ci NOT NULL,
-  `portalType` enum('vendor','artist') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'vendor',
-  `requestApprovalRequired` enum('None','Once','Annual') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Once',
-  `purchaseApprovalRequired` enum('Y','N') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
-  `purchaseAreaTotals` enum('unique','combined') COLLATE utf8mb4_general_ci DEFAULT 'combined',
+  `regionType` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `portalType` enum('vendor','artist') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'vendor',
+  `requestApprovalRequired` enum('None','Once','Annual') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Once',
+  `purchaseApprovalRequired` enum('Y','N') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
+  `purchaseAreaTotals` enum('unique','combined') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT 'combined',
   `inPersonMaxUnits` int NOT NULL DEFAULT '0',
-  `mailinAllowed` enum('Y','N') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
+  `mailinAllowed` enum('Y','N') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
   `mailinMaxUnits` int NOT NULL DEFAULT '0',
   `sortorder` int NOT NULL DEFAULT '0',
-  `active` enum('N','Y') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
-  `needW9` enum('N','Y') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'N',
-  `usesInventory` enum('N','Y') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'N',
+  `active` enum('N','Y') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
+  `needW9` enum('N','Y') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'N',
+  `usesInventory` enum('N','Y') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'N',
   `maxInventory` int DEFAULT NULL,
-  `allowQuickSale` enum('Y','N') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
+  `allowQuickSale` enum('Y','N') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Y',
   PRIMARY KEY (`regionType`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

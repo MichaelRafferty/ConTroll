@@ -12,7 +12,7 @@
 DROP TABLE IF EXISTS `patchLog`;
 CREATE TABLE `patchLog` (
   `id` int NOT NULL,
-  `name` varchar(256) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `name` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `installDate` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -33,7 +33,7 @@ try {
 }
 
 $orderResults = $data['results'];
-$rtn = $data['orderRtn'];
+$orderRtn = $data['orderRtn'];
 load_cc_procs();
 load_email_procs();
 
@@ -66,6 +66,7 @@ $results = array(
     'transid' => $transId,
     'preTaxAmt' => $orderResults['preTaxAmt'],
     'taxAmt' => $orderResults['taxAmt'],
+    'netAmount' => $orderResults['netAmount'],
     'total' => $orderResults['totalAmt'],
     'taxList' => $orderResults['taxList'],
     'taxes' => $taxes,
@@ -86,7 +87,7 @@ if ($ccrtn === null) {
     exit();
 }
 
-labeled_logWrite('o/makePurchase-pay succeeded', array('con'=>$condata['name'], 'trans'=>$transId, 'ccrtn'=>$rtn));
+labeled_logWrite('o/makePurchase-pay succeeded', array('con'=>$condata['name'], 'trans'=>$transId, 'ccrtn'=>$orderRtn));
 $num_fields = sizeof($ccrtn['txnfields']);
 $val = array_fill(0, $num_fields, '?');
 [$taxFields, $taxSql, $taxStr, $taxValues] = buildTaxInsert($taxes);
@@ -100,7 +101,7 @@ $txnT = implode('', $ccrtn['tnxtypes']) . $taxStr;
 $txnid = dbSafeInsert($txnQ, $txnT, array_merge($ccrtn['tnxdata'], $taxValues));
 $approved_amt = $ccrtn['amount'];
 
-if ($totalDiscount > 0) {
+ if ($totalDiscount > 0) {
     // Insert the payment record for the coupon
     $ipQ = <<<EOS
 INSERT INTO payments(transid, type, category, description, source, pretax, tax, amount, time, status) 
@@ -126,8 +127,28 @@ else
 $txnU = dbSafeCmd($txnUpdate, 'ddissi',
     array($approved_amt, $totalDiscount, $couponId, $ccrtn['paymentId'], $ccrtn['status'], $transId));
 
-$regQ = "UPDATE reg SET paid=price-couponDiscount, complete_trans = ?, status = 'paid' WHERE create_trans=?;";
-dbSafeCmd($regQ, "ii", array($transId, $transId));
+$regQ = "UPDATE reg SET paid=price-couponDiscount, netPrice = ?, totalTax = ?, complete_trans = ?, status = 'paid' WHERE id=?;";
+$lineno = 0;
+foreach ($orderRtn['items'] AS $item) {
+    $lineno++;
+    // need to handle stripe vs square
+    if (array_key_exists('unit_cost', $item)) {
+        $amount = $item['unit_cost'];
+        $totalTax = $item['tax']['total_tax_amount'];
+        $metadata = json_decode($orderRtn['order']['metadata']['im' . $lineno], true, 512);
+        $regid = $metadata['regId'];
+    } else {
+        if (array_key_exists('base_price_money', $item)) {
+            $amount = $item['base_price_money']['amount'];
+            $totalTax = $item['total_tax_money']['amount'];
+        } else {
+            $amount = $item['basePriceMoney'];
+            $totalTax = $item['taxAmounts']['totalTax'];
+        }
+        $regid = $item['metadata']['regId'];
+    }
+    dbSafeCmd($regQ, 'ddii', array (round($amount / 100.0, 2), round($totalTax / 100.0, 2), $transId, $regid));
+}
 
 // mark coupon used
 if ($coupon !== null && $coupon['keyId'] !== null) {
@@ -135,12 +156,12 @@ if ($coupon !== null && $coupon['keyId'] !== null) {
     dbSafeCmd($cupQ, 'ii', array($transId, $coupon['keyId']));
 }
 
-$body = getEmailBody($transId, $totalDiscount);
+[$body, $bodyhtml] = getEmailBody($transId);
 
 
 $return_arr = send_email(getConfValue('con', 'regadminemail'),
     trim($buyer['email']), /* cc */ getConfValue('con', 'regconfirmcc', null),
-    /* subject */ $condata['label']. " Online Registration Receipt",  $body, /* htmlbody */ null);
+    /* subject */ $condata['label']. " Online Registration Receipt",  $body, /* htmlbody */ $bodyhtml);
 
 if (array_key_exists('error_code', $return_arr)) {
     $error_code = $return_arr['error_code'];

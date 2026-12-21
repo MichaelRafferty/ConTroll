@@ -17,7 +17,7 @@ if (!$authToken->isLoggedIn() || !$authToken->checkAuth($perm)) {
     exit();
 }
 
-if(!isset($_GET) || !isset($_GET['year'])) {
+if(!isset($_POST) || !isset($_POST['year'])) {
     $response['error'] = "Invalid Query";
     ajaxSuccess($response);
     exit();
@@ -27,8 +27,8 @@ $con=get_con();
 $conid= $con['id'];
 
 $id = 0;
-$year = $_GET['year'];
-$type= $_GET['type'];
+$year = $_POST['year'];
+$type= $_POST['type'];
 if ($year == 'current') {
     $id = $conid;
 } else if ($year == 'next') {
@@ -52,61 +52,107 @@ EOS;
 $result = dbSafeQuery($conlistSQL, 'i', array($id));
 if($result->num_rows == 1) {
     $currentcondata = $result->fetch_assoc();
-    if ($type == 'all' || $type = 'conlist') {
+    if ($type == 'all' || $type == 'conlist') {
     $response['conlist'] = $currentcondata;
     }
 } else {
     $response['conlist'] = null;
 }
 
+if ($type == 'all' || $type == 'datelist') {
+    $dateSQL = <<<EOS
+SELECT *, id AS dateRangeKey, 0 AS uses
+FROM dateRanges
+WHERE conid = ?;
+EOS;
+    $result = dbSafeQuery($dateSQL, 'i', array($id));
+    $dateRanges = array();
+    if ($result !== false) {
+        while($row = $result->fetch_assoc()) {
+            $dateRanges[] = $row;
+        }
+    }
+    $response['dateRanges'] = $dateRanges;
+}
 
 
-if ($type == 'all' || $type = 'memlist') {
+if ($type == 'all' || $type == 'memlist') {
+    // first the memlist proper
     $memSQL = <<<EOS
+WITH priceGroups AS (
+    SELECT memId, startdate, CONCAT(price, ': ', DATE_FORMAT(startdate, '%Y-%m-%d'), '~', DATE_FORMAT(enddate, '%Y-%m-%d'),
+     ' / ', id) AS period
+    FROM memListDates
+), mems AS (  
 SELECT m.id, m.id AS memlistkey,
     m.conid,
     m.sort_order,
     m.memCategory,
     m.memType,
     m.memAge,
-    m.shortname,
-    m.label,
+    m.label as shortname,
+    concat(m.label,' [',a.label,']') AS label,
     m.cartDesc,
     m.notes,
-    m.price,
-    m.startdate,
-    m.enddate,
     m.atcon,
     m.online,
     m.rptGrouping,
-    m.glNum,
-    m.glLabel,
     m.badgeLabel,
-    m.catBadgeLabel,
-    count(r.id) as uses
-FROM memLabel m
+    c.badgeLabel AS catBadgeLabel,
+    count(r.id) + count(cp.id) as uses
+FROM memList m
+JOIN ageList a ON m.memAge = a.ageType AND m.conid = a.conid
+JOIN memCategories c ON m.memCategory = c.memCategory
 LEFT OUTER JOIN reg r ON (r.memId = m.id)
+LEFT OUTER JOIN coupon cp ON (cp.memId = m.id)
 WHERE ((m.conid = ? and m.memCategory != 'yearahead') OR (m.conid = ? AND m.memCategory in ('rollover', 'yearahead')))
-GROUP BY m.id, m.conid,m.sort_order,m.memCategory,m.memType,m.memAge,m.shortname,m.label,m.cartDesc,
-         m.price,m.startdate,m.enddate,m.atcon,m.online,m.glNum,m.glLabel,m.rptGrouping
-ORDER BY m.conid, m.sort_order, m.memCategory, m.memType, m.memAge, m.startdate;
+GROUP BY m.id, m.conid,m.sort_order,m.memCategory,m.memType,m.memAge,shortname,label,m.cartDesc,
+m.notes,m.atcon,m.online,m.rptGrouping,m.badgeLabel,catBadgeLabel
+)
+SELECT m.*,GROUP_CONCAT(pg.period ORDER BY pg.startdate ASC SEPARATOR '<br/>') AS priceRanges
+FROM mems m
+LEFT OUTER JOIN priceGroups pg ON (pg.memId = m.id)
+GROUP BY m.id, m.conid,m.sort_order,m.memCategory,m.memType,m.memAge,shortname,label,m.cartDesc,
+m.notes,m.atcon,m.online,m.rptGrouping,m.badgeLabel,m.catBadgeLabel
+ORDER BY m.conid, m.sort_order, m.memCategory, m.memType, m.memAge
 EOS;
     $result = dbSafeQuery($memSQL, 'ii', array($id, $id+1));
     $memlist = array();
     if($result->num_rows >= 1) {
         while($memtype = $result->fetch_assoc()) {
-            array_push($memlist, $memtype);
+            $memlist[] = $memtype;
         }
         $response['memlist'] = $memlist;
     } else {
         $response['memlist'] = null;
     }
 
+    // now we need to also add the subtable memListDates
+    $memSQL = <<<EOS
+SELECT mld.id, mld.id AS idKey, mld.memId, mld.glNum, mld.price, mld.startdate, mld.enddate, mld.nickName, count(r.mldId) as uses, 0 AS to_delete
+FROM memList m
+JOIN memCategories c ON m.memCategory = c.memCategory
+JOIN memListDates mld ON (mld.memId = m.id)
+LEFT OUTER JOIN reg r ON (r.memId = mld.memId AND r.mldId = mld.id)
+WHERE ((m.conid = ? and m.memCategory != 'yearahead') OR (m.conid = ? AND m.memCategory in ('rollover', 'yearahead')))
+GROUP BY mld.id, mld.memId, mld.glNum, mld.price, mld.startdate, mld.enddate, mld.nickName
+ORDER BY mld.memId, mld.startdate, mld.enddate
+EOS;
+    $result = dbSafeQuery($memSQL, 'ii', array($id, $id+1));
+    $memlist = array();
+    while($memtype = $result->fetch_assoc()) {
+        if (!array_key_exists($memtype['memId'], $memlist))
+            $memlist[$memtype['memId']] = array();
+        $memlist[$memtype['memId']][] = $memtype;
+    }
+    $response['memListDates'] = $memlist;
+
+    // now all the filter tables
     $result = dbQuery("SELECT memType FROM memTypes WHERE active = 'Y' ORDER BY sortorder;");
     $memTypes = array();
     if($result->num_rows >= 1) {
         while($memtype = $result->fetch_assoc()) {
-            array_push($memTypes, $memtype['memType']);
+            $memTypes[] = $memtype['memType'];
         }
         $response['memTypes'] = $memTypes;
     } else {
@@ -117,7 +163,7 @@ EOS;
     $memCats = array();
     if($result->num_rows >= 1) {
         while($memcat = $result->fetch_assoc()) {
-            array_push($memCats, $memcat['memCategory']);
+            $memCats[] = $memcat['memCategory'];
         }
         $response['memCats'] = $memCats;
     } else {
@@ -128,7 +174,7 @@ EOS;
     $ageTypes = array();
     if($result->num_rows >= 1) {
         while($agetype = $result->fetch_assoc()) {
-            array_push($ageTypes, $agetype['ageType']);
+            $ageTypes[] = $agetype['ageType'];
         }
         $response['ageTypes'] = $ageTypes;
     } else {
@@ -142,7 +188,7 @@ EOS;
 
         if ($result->num_rows >= 1) {
             while ($yaAgeType = $result->fetch_assoc()) {
-                array_push($yaAgeTypes, $yaAgeType['ageType']);
+                $yaAgeTypes[] = $yaAgeType['ageType'];
             }
             $response['yaAgeTypes'] = $yaAgeTypes;
         } else {

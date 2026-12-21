@@ -72,8 +72,26 @@ function drawResults(data) {
     for (let i = 0; i < perdata.length; i++) {
         let peritem = perdata[i];
         let numMems = peritem.memberships.length
-        if (numMems == 0)
+        if (config.oneoff == 0 && numMems == 0)
             continue;
+        if (numMems == 0) {
+            let row = [];
+            row.perid = peritem.perid;
+            row.fullName = peritem.fullName;
+            row.badgename = peritem.badgename;
+            row.badge_name = peritem.badge_name;
+            row.badgeNameL2 = peritem.badgeNameL2;
+            row.email_addr = peritem.email_addr;
+            row.managerId = peritem.managedBy;
+            row.managerName = peritem.mgrFullName;
+            row.first_name = peritem.first_name;
+            row.middle_name = peritem.middle_name;
+            row.last_name = peritem.last_name;
+            row.suffix = peritem.suffix;
+            row.deceased = peritem.deceased;
+            row.formerGoH = peritem.formerGoH;
+            lookupdata.push(row);
+        }
         for (let j = 0; j < numMems; j++) {
             membership = peritem.memberships[j];
             let row = [];

@@ -13,9 +13,9 @@ DROP TABLE IF EXISTS `couponKeys`;
 CREATE TABLE `couponKeys` (
   `id` int NOT NULL AUTO_INCREMENT,
   `couponId` int NOT NULL,
-  `guid` varchar(36) COLLATE utf8mb4_general_ci NOT NULL,
+  `guid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `perid` int DEFAULT NULL,
-  `notes` varchar(256) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `notes` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `usedBy` int DEFAULT NULL,
   `createTS` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `createBy` int DEFAULT NULL,

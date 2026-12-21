@@ -11,13 +11,13 @@
 
 DROP TABLE IF EXISTS `oauthAuthCodes`;
 CREATE TABLE `oauthAuthCodes` (
-  `id` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
+  `id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `userId` int DEFAULT NULL,
-  `clientId` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
-  `scopes` varchar(512) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `clientId` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `scopes` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `expiresAt` datetime NOT NULL,
   `revoked` tinyint(1) NOT NULL DEFAULT '0',
-  `redirectUri` varchar(2048) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `redirectUri` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_oauth_auth_codes_user` (`userId`),
   KEY `idx_oauth_auth_codes_client` (`clientId`)

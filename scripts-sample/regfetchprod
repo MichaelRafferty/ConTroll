@@ -45,7 +45,6 @@ echo "Branch: $BRANCH" > $HOMEDIR/version.txt
 git log -n 1 --pretty=format:"Branch Date: %cD%n"  origin $BRANCH >> $HOMEDIR/version.txt
 
 #cp $HOMEDIR/config/.htaccess.sav $HOMEDIR/atcon/.htaccess
-#cp $HOMEDIR/philcon.ps $HOMEDIR/atcon/lib/init.ps
 cd $HOMEDIR/Composer
 composer install
 chmod -R g-w $HOMEDIR

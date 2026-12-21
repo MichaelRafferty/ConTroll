@@ -117,7 +117,6 @@ $results = array(
     'artSales' => 1,
     'price' => $totalAmountDue,
     'art' => $art,
-    'total' => $amount,
     'totalPaid' => $totalPaid,
     'payorId' => $payorId,
     'discount' => 0,
@@ -142,6 +141,7 @@ if ($locationId) {
 } else {
     $locationId = 'Unknown';
 }
+$ccType = $cc['type'];
 
 if ($cancelOrderId) // cancel the old order if it exists
     cc_cancelOrder($results['source'], $cancelOrderId, true, $locationId);
@@ -156,18 +156,88 @@ if ($rtn == null) {
 }
 $rtn['totalPaid'] = $totalPaid;
 
+// update the cart_art structure and the art sales items
+$items = $rtn['items'];
+$currency = cc_getCurrency();
+$currencyMultiplier = get_currencyMultiplier($currency);
+for ($index = 0; $index < COUNT($cart_art); $index++) {
+    $row = $cart_art[$index];
+
+    // find the matching order line
+    $matchItem = null;
+    for ($itemIndex = 0; $itemIndex < COUNT($items); $itemIndex++) {
+        $item = $items[$itemIndex];
+        if (array_key_exists('metadata', $item))
+            $meta = $item['metadata']; // cc_test
+        else {
+            // cc_stripe
+            $metas = $rtn['order']['metadata'];
+            $metaName = 'im' . ($itemIndex + 1);
+            $meta = json_decode($metas[$metaName], true, 512, JSON_THROW_ON_ERROR);
+        }
+        if ($meta['artId'] == $row['id']) {
+            $matchItem = $item;
+            break;
+        }
+    }
+
+    if ($matchItem === null) {
+        error_log("cannot find item " . $row['id'] . " in order list, order id " . $rtn['orderId']);
+        continue;
+    }
+
+    $itemTax = 0;
+    switch ($ccType) {
+        case 'test':
+            $itemPrice = $matchItem['basePriceMoney'];
+            $taxAmts = $matchItem['taxAmounts'];
+            $money = $itemPrice / $currencyMultiplier;
+            if (array_key_exists('totalTax', $taxAmts))
+                $itemTax = $taxAmts['totalTax'] / $currencyMultiplier;
+            break;
+
+        case 'stripe':
+            $money = $matchItem['unit_cost'] / $currencyMultiplier;
+            if (array_key_exists('tax', $matchItem))
+                $itemTax = $matchItem['tax']['total_tax_amount'] / $currencyMultiplier;
+            break;
+
+        case 'square':
+            $itemPrice = $matchItem['base_price_money']['amount'] * $matchItem['quantity'];
+            $money = $itemPrice / $currencyMultiplier;
+            if (array_key_exists('taxAmounts', $matchItem)) {
+                $taxAmts = $matchItem['taxAmounts'];
+                $itemTax = $taxAmts['totalTax']['amount'] / $currencyMultiplier;
+            }
+            break;
+
+        default:
+            $msg = 'The system cannot determine which credit card processor to use. Seek assistance.';
+            $response['error'] = $msg;
+            error_log($msg .  ", ccType = '$ccType'");
+            ajaxSuccess($response);
+            exit();
+    }
+
+    $cart_art[$index]['netAmount'] = round($money, 2);
+    $cart_art[$index]['totalTax'] = round($itemTax, 2);
+}
+
+$response['cart_art'] = $cart_art;
+
 $taxes = $rtn['taxes'];
 [$taxSql, $taxStr, $taxValues] = buildTaxUpdate($taxes);
 $upT = <<<EOS
 UPDATE transaction
-SET price = ?, tax = ?, withTax = ?, couponDiscountCart = ?, orderId = ?, paymentStatus = 'ORDER', orderDate = now(), $taxSql
+SET price = ?, tax = ?, withTax = ?, netPrice = ?, couponDiscountCart = ?, orderId = ?, paymentStatus = 'ORDER', orderDate = now(), $taxSql
 WHERE id = ?;
 EOS;
 $preTax = $rtn['preTaxAmt'];
+$netAmount = $rtn['netAmount'];
 $taxAmt = $rtn['taxAmt'];
 $withTax = $rtn['totalAmt'];
-$valArray = array($preTax, $taxAmt, $withTax, 0, $rtn['orderId']);
-$typeStr = 'dddds' . $taxStr . 'i';
+$valArray = array($preTax, $taxAmt, $withTax, $netAmount, 0, $rtn['orderId']);
+$typeStr = 'ddddds' . $taxStr . 'i';
 $valArray = array_merge($valArray, $taxValues);
 $valArray[] = $transId;
 

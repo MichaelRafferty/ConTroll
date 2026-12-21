@@ -4,12 +4,13 @@
 -- ------------------------------------------------------
 -- Server version	8.0.40
 
+
 --
 -- Dumping data for table `controllAppPages`
 --
 
-SET FOREIGN_KEY_CHECKS = 0;
 LOCK TABLES `controllAppPages` WRITE;
+SET FOREIGN_KEY_CHECKS = 0;
 ALTER TABLE `controllAppPages` DISABLE KEYS;
 INSERT INTO `controllAppPages` VALUES
 ('controll','emails','customizable emails from the controll app'),
@@ -20,10 +21,16 @@ INSERT INTO `controllAppPages` VALUES
 ('portal','addUpgrade','Adds / Updates members including profile, interests and memberships for the Registration Portal'),
 ('portal','all','Custom text related to the entire portal application'),
 ('portal','cart','Purchase Memberships/Items for a Portal Account'),
+('portal','email','Custom Emails sent by Portal'),
 ('portal','index','Login page for the Registration Portal'),
 ('portal','membershipHistory','Displays past memberships for the Registation Portal'),
+('portal','paymentHistory','Page showing payment history for the account'),
 ('portal','portal','Home page for the Registration Portal'),
-('profile','all','Custom text related to the member profile');
+('profile','all','Custom text related to the member profile'),
+('profile','profile','Profile modal / section on any page');
+SET FOREIGN_KEY_CHECKS = 1;
 ALTER TABLE `controllAppPages` ENABLE KEYS;
 UNLOCK TABLES;
-SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- Dump completed on 2026-12-04 12:04:22

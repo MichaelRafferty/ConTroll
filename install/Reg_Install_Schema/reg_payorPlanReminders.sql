@@ -16,7 +16,7 @@ CREATE TABLE `payorPlanReminders` (
   `perid` int NOT NULL,
   `payorPlanId` int NOT NULL,
   `conid` int NOT NULL,
-  `emailAddr` varchar(256) COLLATE utf8mb4_general_ci NOT NULL,
+  `emailAddr` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `dueDate` datetime NOT NULL,
   `minAmt` decimal(8,2) NOT NULL,
   PRIMARY KEY (`id`),

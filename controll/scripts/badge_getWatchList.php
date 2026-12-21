@@ -39,12 +39,13 @@ $response['user_perid'] = $user_perid;
 
 $watchQ = <<<EOS
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.badgeNameL2, p.legalName, p.pronouns, 
-    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.deceased, p.formerGoH,
+    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, p.deceased, p.formerGoH,
     p.creation_date, p.update_date, p.active, p.banned, p.open_notes, p.admin_notes, p.lastverified, p.fullName, p.fullAddr,
     REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(IFNULL(p.phone, ''))), ')', ''), '(', ''), '-', ''), ' ', '') AS phoneCheck,
     GROUP_CONCAT(DISTINCT m.label ORDER BY m.id SEPARATOR ', ') AS memberships, SUM(IF(ra.action='print', 1, 0)) AS printCount, 
     COUNT(IF(m.memCategory = 'freebie', 1, NULL)) AS numFreebie, COUNT(IF(m.memCategory != 'freebie',1, NULL)) AS numNonFreebie,
-    MAX(IF(m.memCategory = 'freebie', r.id, -1)) AS freeRegId, MAX(IF(m.memCategory = 'freebie', r.memId, -1))  AS curFreeId
+    MAX(IF(m.memCategory = 'freebie', r.id, -1)) AS freeRegId, MAX(IF(m.memCategory = 'freebie', r.memId, -1))  AS curFreeId,
+    MAX(IF(m.memCategory = 'freebie', r.mldId, -1))  AS curFreeMldId
 FROM badgeList b
 JOIN perinfo p ON (p.id = b.perid)
 LEFT OUTER JOIN perinfo mp ON (p.managedBy = mp.id)
@@ -53,7 +54,7 @@ LEFT OUTER JOIN regActions ra ON r.id = ra.regid AND ra.action = 'print'
 LEFT OUTER JOIN memList m ON (r.memId = m.id AND m.conid = ? AND m.memType in ('full', 'oneday', 'virtual'))
 WHERE b.conid = ? AND b.user_perid = ?
 GROUP BY p.id, p.last_name, p.first_name, p.middle_name, p.suffix, p.email_addr, p.phone, p.badge_name, p.legalName, p.pronouns, 
-    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.deceased, p.formerGoH,
+    p.address, p.addr_2, p.city, p.state, p.zip, p.country, p.emergencyContact, p.deceased, p.formerGoH,
     p.creation_date, p.update_date, p.active, p.banned, p.open_notes, p.admin_notes,
     p.lastverified, phoneCheck, fullName;
 EOS;

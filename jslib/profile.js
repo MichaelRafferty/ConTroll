@@ -8,6 +8,7 @@ class Profile {
     #suffixField = null;
     #legalNameField = null;
     #pronounsField = null;
+    #emergencyContactField = null;
     #addrField = null;
     #addr2Field = null;
     #cityField = null;
@@ -23,6 +24,10 @@ class Profile {
     #ageDiv = null;
     #ageText = null;
     #memberAge = '';
+    #emergencyContactReq = 'N';
+    #ecStarSpan = null;
+    #ecReq = false;
+    #ecRowDiv = null;
     #uspsDiv= null;
     #email1Input = true;
     #numPrimary = 0;
@@ -64,6 +69,10 @@ class Profile {
         this.#suffixField = document.getElementById(prefix + "suffix");
         this.#legalNameField = document.getElementById(prefix + "legalName");
         this.#pronounsField = document.getElementById(prefix + "pronouns");
+        this.#emergencyContactField = document.getElementById(prefix + "emergencyContact");
+        this.#ecRowDiv = document.getElementById(prefix + "ecRowDiv");
+        this.#ecStarSpan = document.getElementById(prefix + "ecStarSpan");
+        this.#ecRowDiv = document.getElementById(prefix + "ecRowDiv");
         this.#addrField = document.getElementById(prefix + "addr");
         this.#addr2Field = document.getElementById(prefix + "addr2");
         this.#cityField = document.getElementById(prefix + "city");
@@ -115,6 +124,10 @@ class Profile {
 
     pronouns() {
         return this.#pronounsField.value;
+    }
+
+    emergencyContact() {
+        return this.#emergencyContactField.value;
     }
 
     addr() {
@@ -231,6 +244,21 @@ class Profile {
         return email;
     }
 
+    ageChanged(id) {
+        let newAge = document.getElementById(id).value;
+        this.updateECFromAge(newAge);
+    }
+
+    updateECFromAge(age) {
+        let ecReq = 'N'
+        if (age != '' && age != null) {
+            ecReq = ageListIdx[age].emergencyContactReq;
+        }
+        this.#ecStarSpan.hidden = ecReq != 'Y';
+        this.#ecReq = ecReq == 'Y';
+        this.#ecRowDiv.hidden = ecReq == 'S';
+    }
+
     setAgeText(text, addon='') {
         this.#ageText.innerHTML = text + (addon != '' ? '<br/>' + addon : '');
         this.#ageText.hidden = false;
@@ -240,10 +268,12 @@ class Profile {
 
     setAge(age) {
         this.#ageField.value = age;
+        this.updateECFromAge(age);
     }
 
     setMemberAge(age) {
         this.#memberAge = age;
+        this.updateECFromAge(age);
     }
 
     setDeceased(deceased) {
@@ -299,6 +329,7 @@ class Profile {
             this.#zipField.value = '';
 
         this.#countryField.value = row.hasOwnProperty('country') ? row.country : '';
+        this.#emergencyContactField.value = row.hasOwnProperty('emergencyContact') ? row.emergencyContact : '';
 
         if (row.hasOwnProperty('phone'))
             this.#phoneField.value = row.phone;
@@ -308,12 +339,24 @@ class Profile {
         this.#badgenameField.value = row.hasOwnProperty('badge_name') ? row.badge_name : '';
         this.#badgenameL2Field.value = row.hasOwnProperty('badgeNameL2') ? row.badgeNameL2 : '';
 
-        if (row.hasOwnProperty('currentAgeType'))
+        let rowAge = '';
+        if (row.hasOwnProperty('currentAgeType')) {
             this.#ageField.value = row.currentAgeType;
-        else if (row.hasOwnProperty('age'))
+            rowAge = row.currentAgeType;
+        } else if (row.hasOwnProperty('age')) {
             this.#ageField.value = row.age;
-        else
+            rowAge = row.age;
+        } else
             this.#ageField.value = '';
+
+        let ecReq = 'N'
+        if (rowAge != '' && rowAge != null) {
+            let ecReq = ageListIdx[rowAge].emergencyContactReq;
+        }
+
+        this.#ecStarSpan.hidden = ecReq != 'Y';
+        this.#ecReq = ecReq == 'Y';
+        this.#ecRowDiv.hidden = ecReq == 'S';
 
         this.#numPrimary = row.hasOwnProperty('numPrimary') ? row.numPrimary : 0;
 
@@ -399,6 +442,12 @@ class Profile {
         if (this.#memIdField) {
             if (this.#memIdField.value != '') {
                 let memId = this.#memIdField.value;
+                let mldId = null;
+                if (memId.indexOf(':') > -1) {
+                    let parts = memId.split(':');
+                    memId = parts[0];
+                    mldId = parts[1];
+                }
                 for (let i = 0; i < membershipTypes.length; i++) {
                     let mtype = membershipTypes[i];
                     if (mtype.id == memId) {
@@ -427,6 +476,7 @@ class Profile {
                 age: this.age(),
                 badge_name: this.badgename(),
                 badgeNameL2: this.badgenameL2(),
+                emergencyContact: this.emergencyContact(),
             }
         }
 
@@ -521,6 +571,17 @@ class Profile {
                 this.#stateField.classList.remove(this.#alert);
                 this.#zipField.classList.remove(this.#alert);
             }
+        }
+
+        if (this.#ecReq) {
+            if (person.emergencyContact == '') {
+                valid = false;
+                this.#emergencyContactField.classList.add(this.#alert);
+            } else {
+                this.#emergencyContactField.classList.remove(this.#alert);
+            }
+        } else {
+            this.#emergencyContactField.classList.remove(this.#alert);
         }
 
         // age is always required, but if memAge is all, it can't be checked right now
@@ -715,6 +776,8 @@ class Profile {
             this.#ageField.value = '';
         if (this.#memberAge)
             this.#memberAge = '';
+        if (this.#emergencyContactField)
+            this.#emergencyContactField.value = '';
         if (this.#deceasedField)
             this.#deceasedField.value = 'N';
         if (this.#formerGoHField)
@@ -738,6 +801,7 @@ class Profile {
         this.#cityField.classList.remove(this.#alert);
         this.#stateField.classList.remove(this.#alert);
         this.#zipField.classList.remove(this.#alert);
+        this.#email1Field.classList.remove(this.#alert);
 
         // reset the policies and interests
         if (typeof policies !== 'undefined') {
@@ -785,5 +849,6 @@ class Profile {
         this.#zipField.classList.remove(this.#alert);
         this.#countryField.classList.remove(this.#alert);
         this.#phoneField.classList.remove(this.#alert);
+        this.#email1Field.classList.remove(this.#alert);
     }
 }
