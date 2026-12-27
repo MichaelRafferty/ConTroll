@@ -371,7 +371,7 @@ EOS;
                 $show = false;
 
             if ($contents != null && $contents != '') {
-                if ($customTextFilter == 'nodefault' || $customTextFilter == 'production') {
+                if ($customTextFilter == '' || $customTextFilter == 'nodefault' || $customTextFilter == 'production') {
                    if (!$show)
                         return '';
                 }
