@@ -276,7 +276,8 @@ class Portal {
             }
         }
 
-        if (hid)
+        // hid is which tab and it's optional, if not defined, do nothing
+        if (typeof hid !== 'undefined' && hid)
             this.settab(hid);
 
         if (config.hasOwnProperty('scroll')) {
