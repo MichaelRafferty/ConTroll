@@ -232,6 +232,13 @@ function chooseAccountFromEmail($email, $id, $linkid, $passedMatch, $validationT
         $policies = getPolicies();
         $interests = getInterests();
         [$ageList, $ageListIdx] = getAgeList($config_vars['conid']);
+        // using profile requires ageList and ageListIdx
+?>
+        <script type='text/javascript'>
+        var ageList = <?php echo json_encode($ageList); ?>;
+        var ageListIdx = <?php echo json_encode($ageListIdx); ?>;
+        </script>
+<?php
         draw_addMembershipsConfirmModal();
         draw_editPersonModal('login', $policies, $ageListIdx, $config_vars['conStartDate'], $countryOptions, $interests);
         // ask to create new account
