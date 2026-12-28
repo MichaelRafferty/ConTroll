@@ -33,10 +33,10 @@ SELECT l.taxField, t.item, IFNULL(i.taxable, t.defaultValue) AS taxable
 FROM taxList l
 JOIN taxable t
 LEFT OUTER JOIN taxItems i ON i.taxfield = l.taxfield AND i.conid = l.conid AND i.item = t.item AND i.conid = ?
-WHERE l.active = 'Y'
+WHERE l.active = 'Y' AND l.conid = ?
 ORDER BY l.taxField, i.sortOrder;
 EOS;
-        $QR = dbSafeQuery($QQ, 'i', array($conid));
+        $QR = dbSafeQuery($QQ, 'ii', array($conid, $conid));
         while ($row = $QR->fetch_assoc()) {
             $taxField = $row['taxField'];
             $taxRates[$taxField]['taxItems'][$row['item']] = $row;
