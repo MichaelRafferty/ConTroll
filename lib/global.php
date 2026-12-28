@@ -370,7 +370,7 @@ EOS;
             if (str_starts_with($contents, $prefixStr))
                 $show = false;
 
-            if ($contents != null && $contents != '') {
+            if ($contents != null && trim($contents) != '') {
                 if ($customTextFilter == '' || $customTextFilter == 'nodefault' || $customTextFilter == 'production') {
                    if (!$show)
                         return '';
