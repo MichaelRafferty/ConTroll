@@ -106,7 +106,7 @@ case 'expire':
     JOIN perinfo p ON p.id = r.perid
     JOIN memLabel m ON m.id = r.memId AND r.mldId = m.mdId
     WHERE r.status = 'unpaid' AND r.conid >= ? AND DATEDIFF(m.enddate, now()) < 35 AND p.deceased != 'Y' AND p.banned != 'Y'
-    GROUP BY p.first_name, p.email_addr, p.id
+    GROUP BY p.first_name, p.email_addr, p.id;
 EOQ;
     $typestr = 'i';
     $paramarray = array($conid);
@@ -122,7 +122,7 @@ case 'new':
     FROM perinfo p
     LEFT OUTER JOIN reg r ON p.id = r.perid
     WHERE r.status IS NULL AND DATEDIFF(now(), p.creation_date) <= ? AND p.deceased != 'Y' AND p.banned != 'Y'
-    GROUP BY p.first_name, p.email_addr, p.id
+    GROUP BY p.first_name, p.email_addr, p.id;
 EOQ;
     $typestr = 'i';
     $paramarray = array (getConfValue('reg', 'noNewDays', 60));
