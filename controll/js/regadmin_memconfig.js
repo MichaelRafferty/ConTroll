@@ -388,8 +388,8 @@ class memsetup {
                             deleterow(e, cell.getRow());
                         }
                     },
-                    {title: "Reg Uses", field: 'regUses', visible: config['debug'] > 0,},
-                    {title: "Uses", field: 'uses', visible: config['debug'] > 0,},
+                    {title: "Reg Uses", field: 'regUses', visible: config.debug > 0,},
+                    {title: "Uses", field: 'uses', visible: config.debug > 0,},
                     {field: "required", visible: false,},
                     {field: "to_delete", visible: false,},
                 ],
@@ -985,7 +985,7 @@ function reqEditable(cell) {
 }
 
 function adminEditable(cell) {
-    if (config['ae'])
+    if (config.ae)
         return true;
     
     if (cell.getData().required == 'N')

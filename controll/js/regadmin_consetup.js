@@ -669,6 +669,7 @@ class consetup {
             this.#editDataCurrentRow.conid == this.#conid ? this.#ageListSelect : this.#yaAgeListSelect;
         this.#memListMasterRow= this.#editDataCurrentRow.id;
         this.memListModalMarkDirty(false, true);
+        this.closeBundleSel();
         this.#memListModal.show();
 
         let bundle = false;
@@ -1775,7 +1776,7 @@ class consetup {
             if (message == '') {
                 newprice = newprice.toFixed(2);
                 let element = document.getElementById('EMLTS' + index + '_Price');
-                if (Number(element.value) != Number(newprice)) {
+                if (Number(Number(element.value) * 100).round() != Number(Number(newprice) * 100).round()) {
                     document.getElementById('EMLTS' + index + '_Price').value = newprice;
                     numReprice++;
                 }
@@ -1879,8 +1880,9 @@ class consetup {
                 return;
             }
 
-            this.memListModalMarkDirty(false);
+            this.memListModalMarkDirty(false, true);
         }
+        clear_message('result_message_editMemList');
         this.#memListModal.hide();
     }
 };
