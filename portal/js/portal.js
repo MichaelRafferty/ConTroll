@@ -1416,7 +1416,6 @@ class Portal {
                     }
                 }
 
-
                 html += `
     <div class="row mt-1 mb-3">
         <div class="col-sm-4">Total Sales Tax:</div>
