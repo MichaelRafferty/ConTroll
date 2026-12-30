@@ -144,9 +144,16 @@ function draw_login($config_vars, $result_message = '', $result_color = '', $why
             document.getElementById('i_i_' + id).hidden = interest.readOnly;
         }
         function countryChange() {
-            // no-op in create new user
-            return;
+            profile.countryChange();
         }
+        function ageChanged(id) {
+            profile.ageChanged(id);
+        }
+
+        function updateECFromAge(age) {
+            profile.updateECFromAge(age);
+        }
+
     </script>
 </html>
 <?php
