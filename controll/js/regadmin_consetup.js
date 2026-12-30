@@ -486,6 +486,7 @@ class consetup {
                     title: "Del", field: "uses", formatter: deleteicon, hozAlign: "center", headerSort: false,
                     cellClick: function (e, cell) {
                         deleterow(e, cell.getRow());
+                        _this.memlist_dataChanged(data);
                     }
                 },
                 {title: "Edit", formatter: this.editbutton, formatterParams: {year: year}, hozAlign: "left", headerSort: false},
@@ -839,8 +840,21 @@ class consetup {
     // clear the nick name if the a date is changed
     dateChanged(index) {
         this.memListModalMarkDirty(true);
+        // validate the date string
+        let message = '';
+        let date = document.getElementById('EMLTS' + index + '_Start').value;
+        if (!isValidDate(date)) {
+            message += 'Invalid start date on line ' + index + ' (' + date + ')<br/>';
+        }
+
+         date = document.getElementById('EMLTS' + index + '_End').value;
+        if (!isValidDate(date)) {
+            message += 'Invalid start end on line ' + index + ' (' + date + ')<br/>';
+        }
         // changing the date manually will clear the nickname
         document.getElementById('EMLTS' + index + '_NickName').value = '';
+        if (message != '')
+            show_message(message, 'error', 'result_message_editMemList');
     }
 
     // set the modal changed and change the save button

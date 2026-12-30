@@ -294,6 +294,7 @@ EOS;
         $response['success'] = "memList updated: $inserted added, $updated changed, $deleted removed.";
 
         if (array_key_exists('memListDates', $_POST)) {
+            $message = '';
             // process updates to memListDatss items
             $insMLD = <<<EOS
 INSERT INTO memListDates(memId, glNum, price, startdate, enddate, nickName)
@@ -333,27 +334,50 @@ EOS;
                     if (array_key_exists('to_delete', $row) && $row['to_delete'] == '1') {
                         $paramarray = array($memId, $row['id']);
                         $deletedMLD += dbSafeCmd($delMLD, $delDT, $paramarray);
-                    } else if (!array_key_exists('id', $row) || $row['id'] == '' || $row['id'] == 'new' || $row['id'] < 0) {
-                        if ($memId < 0)
-                            $memId = $memidMap[$memId];
-                        $glNum = $row['glNum'];
-                        if ($glNum == '')
-                            $glNum = null;
-
-                        $paramarray = array($memId, $glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName']);
-                        $inskey = dbSafeInsert($insMLD, $insDT, $paramarray);
-                        if ($inskey)
-                            $inserted++;
                     } else {
-                        $glNum = $row['glNum'];
-                        if ($glNum == '')
-                            $glNum = null;
-                        $paramarray = array($glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName'], $memId, $row['id']);
-                        $updated += dbSafeCmd($updMLD, $updDT, $paramarray);
+                        // validate the dates
+                        $valid = true;
+                        $startDate = $row['startdate'];
+                        $endDate = $row['enddate'];
+                        if (!isValidDBDate($startDate)) {
+                            $valid = false;
+                            $message .= "Invalid start date of '$startDate' for id $memId<br/>";
+                        }
+
+                        if (!isValidDBDate($endDate)) {
+                            $valid = false;
+                            $message .= "Invalid end date of '$endDate' for id $memId<br/>";
+                        }
+                        if (!$valid) {
+                            continue;
+                        }
+                        if (!array_key_exists('id', $row) || $row['id'] == '' || $row['id'] == 'new' || $row['id'] < 0) {
+                            if ($memId < 0)
+                                $memId = $memidMap[$memId];
+                            $glNum = $row['glNum'];
+                            if ($glNum == '')
+                                $glNum = null;
+
+                            $paramarray = array($memId, $glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName']);
+                            $inskey = dbSafeInsert($insMLD, $insDT, $paramarray);
+                            if ($inskey)
+                                $inserted++;
+                        } else {
+                            $glNum = $row['glNum'];
+                            if ($glNum == '')
+                                $glNum = null;
+                            $paramarray = array($glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName'], $memId, $row['id']);
+                            $updated += dbSafeCmd($updMLD, $updDT, $paramarray);
+                        }
                     }
                 }
             }
-            $response['success'] .= "<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+            if ($message != '') {
+                $response['error'] = "$message<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+
+            } else {
+                $response['success'] .= "$message<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+            }
         }
         break;
 
