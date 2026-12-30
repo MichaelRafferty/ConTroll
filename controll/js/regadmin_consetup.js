@@ -669,7 +669,6 @@ class consetup {
             this.#editDataCurrentRow.conid == this.#conid ? this.#ageListSelect : this.#yaAgeListSelect;
         this.#memListMasterRow= this.#editDataCurrentRow.id;
         this.memListModalMarkDirty(false, true);
-        this.closeBundleSel();
         this.#memListModal.show();
 
         let bundle = false;
@@ -1761,7 +1760,7 @@ class consetup {
                 // find a matching date range in this bundle item
                 let found = false;
                 for (let m = 0; m < item.length; m++) {
-                    // a match is if the item being matched is valie for this start and end dates
+                    // a match is if the item being matched is valid for this start and end dates
                     // so valid is if the item starts on or before this bundle item and ends on or after this bundle item
                     if (startdate >= item[m].startdate && enddate <= item[m].enddate) {
                         newprice += Number(item[m].price);
@@ -1776,7 +1775,7 @@ class consetup {
             if (message == '') {
                 newprice = newprice.toFixed(2);
                 let element = document.getElementById('EMLTS' + index + '_Price');
-                if (Number(Number(element.value) * 100).round() != Number(Number(newprice) * 100).round()) {
+                if (Number(element.value) != Number(newprice)) {
                     document.getElementById('EMLTS' + index + '_Price').value = newprice;
                     numReprice++;
                 }
@@ -1880,9 +1879,8 @@ class consetup {
                 return;
             }
 
-            this.memListModalMarkDirty(false, true);
+            this.memListModalMarkDirty(false);
         }
-        clear_message('result_message_editMemList');
         this.#memListModal.hide();
     }
 };
