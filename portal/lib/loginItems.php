@@ -130,6 +130,19 @@ function draw_login($config_vars, $result_message = '', $result_color = '', $why
         var config = <?php echo json_encode($config_vars); ?>;
         var policies = <?php echo json_encode($policies); ?>;
         var interests = <?php echo json_encode($interests); ?>;
+        // check for need to open the notes section
+        function updateInterestSelect(id) {
+            let interest = null;
+            for (let row in interests) {
+                interest = interests[row];
+                if (interest.interest == id)
+                    break;
+            }
+            let checked = document.getElementById('i_' + id).checked;
+            let prompt = document.getElementById('i_p_' + id).innerHTML;
+            document.getElementById('i_d_' + id).hidden = ((!checked) || prompt.trim() == '');
+            document.getElementById('i_i_' + id).hidden = interest.readOnly;
+        }
     </script>
 </html>
 <?php
