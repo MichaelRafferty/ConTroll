@@ -236,8 +236,8 @@ class Login {
                 } else {
                     if (config.debug & 1)
                         console.log(data);
-                    show_message("Link sent to " + token_email + ", check your email and click on the link to login.");
                     login.clearTokenEmail();
+                    show_message("Link sent to " + token_email + ", check your email and click on the link to login.");
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {
