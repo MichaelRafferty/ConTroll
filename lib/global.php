@@ -664,3 +664,12 @@ function loadCountryConvert() {
     fclose($fh);
     return $ISO3;
 }
+
+// isValidDate(datestr): is a string a valid date
+function isValidDBDate($datestr) {
+    if ($datestr === null || trim($datestr) == '')
+        return false;
+
+   $ts = date_create($datestr);
+   return $ts !== false;
+}

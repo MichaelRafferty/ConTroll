@@ -486,6 +486,7 @@ class consetup {
                     title: "Del", field: "uses", formatter: deleteicon, hozAlign: "center", headerSort: false,
                     cellClick: function (e, cell) {
                         deleterow(e, cell.getRow());
+                        _this.memlist_dataChanged(data);
                     }
                 },
                 {title: "Edit", formatter: this.editbutton, formatterParams: {year: year}, hozAlign: "left", headerSort: false},
@@ -696,6 +697,7 @@ class consetup {
         document.getElementById('memListCategorySelect').value = this.#editDataCurrentRow.memCategory;
         document.getElementById('memListAgeSelect').value = this.#editDataCurrentRow.memAge;
         document.getElementById('memListTypeSelect').value = this.#editDataCurrentRow.memType;
+        document.getElementById('editMemListAtcon').value = this.#editDataCurrentRow.atcon;
         document.getElementById('editMemListOnline').value = this.#editDataCurrentRow.online;
         document.getElementById('editMemListLabel').value = label;
         document.getElementById('editMemListNotes').value = notes;
@@ -800,7 +802,7 @@ class consetup {
         }
 
         if (bundle)
-            this.recomputeBundlePrice();
+            this.recomputeBundlePrice(false);
     }
 
     // Create a price break series of starter rows if the list is empty
@@ -838,8 +840,21 @@ class consetup {
     // clear the nick name if the a date is changed
     dateChanged(index) {
         this.memListModalMarkDirty(true);
+        // validate the date string
+        let message = '';
+        let date = document.getElementById('EMLTS' + index + '_Start').value;
+        if (!isValidDate(date)) {
+            message += 'Invalid start date on line ' + index + ' (' + date + ')<br/>';
+        }
+
+         date = document.getElementById('EMLTS' + index + '_End').value;
+        if (!isValidDate(date)) {
+            message += 'Invalid start end on line ' + index + ' (' + date + ')<br/>';
+        }
         // changing the date manually will clear the nickname
         document.getElementById('EMLTS' + index + '_NickName').value = '';
+        if (message != '')
+            show_message(message, 'error', 'result_message_editMemList');
     }
 
     // set the modal changed and change the save button
@@ -1469,8 +1484,17 @@ class consetup {
         this.#nonBundleList = [];
         // convert the ISO datetimes to database format, for string compare
         if (this.#editData.length == 0) {
-            if (!this.saveTimeSeries())
+            if (this.saveTimeSeries(false) == 0) {
+                this.#editDataCurrentMemId = this.#editDataCurrentRow.id;
                 return;
+            }
+        }
+        if (this.#editData.length == 0) {
+            show_message('Enter the time series before editing using "Select Contents"<br/>' +
+                'There is no reason to set the prices, when the list is saved it will re-price it automatically from the bundle items selected.',
+                'warn', 'result_message_editMemList');
+            this.#editDataCurrentMemId = this.#editDataCurrentRow.id;
+            return;
         }
         this.#rowStartDate = null;
         this.#rowEndDate = null;
@@ -1627,7 +1651,7 @@ class consetup {
 
         containsField.value = val;
         this.closeBundleSel();
-        if (!this.recomputeBundlePrice())
+        if (this.recomputeBundlePrice(true) == 0)
             return;
         this.memListModalMarkDirty(true);
     }
@@ -1642,8 +1666,9 @@ class consetup {
     }
 
     // save the time series data back to the edit data array
-    saveTimeSeries() {
+    saveTimeSeries(failMissing = false) {
         let bundle =  false;
+        let ret = 1;
         if (this.#bundlesEnabled)
             bundle = document.getElementById('editMemListBundle').value == 'Y';
         // notes = notes less bundle mark
@@ -1652,8 +1677,9 @@ class consetup {
         if (bundle) {
             if (shortname.substring(0, 8) != 'Bundle: ')
                 shortname = 'Bundle: ' + shortname.substring(0, 64-8);
-                if (!this.recomputeBundlePrice())
-                    return false;
+            ret = this.recomputeBundlePrice(failMissing);
+            if (ret == 0)
+                return ret;
         }
         // save back each row in the time series
         let rowListDates = [];
@@ -1713,26 +1739,48 @@ class consetup {
                 priceRanges += '<s>'
             priceRanges += row.price + ': ' + row.startdate;
             if (row.to_delete == 1)
-                priceRanges += '</s>';
+                priceRanges += '</s>'
         }
         this.#editDataCurrentRow.priceRanges = priceRanges;
-        return true;
+        return ret;
     }
 
     // compute price for each item in the time series for this bundle
-    recomputeBundlePrice() {
+    recomputeBundlePrice(failItemMissing = true) {
         let numReprice = 0;
         clear_message('result_message_editMemList');
         // get the memIds in the bundle
-        let bundleContents = this.#memListBundleContains.value.split(',');
+        let bundleContents = this.#memListBundleContains.value;
+        if (bundleContents.trim() == '') {
+            show_message("Now enter the bundle element using the contains line.", 'warn', 'result_message_editMemList');
+            return 2;
+        }
+        bundleContents = bundleContents.split(',');
+        let newBundleContents = [];
+        let message = '';
         for (let i = 0; i < bundleContents.length; i++) {
             bundleContents[i] = bundleContents[i].trim();
             if (!this.#memListDates.hasOwnProperty(bundleContents[i])) {
-                show_message("Error: Bundle item " + bundleContents[i] + " does not have the time series data", 'error', 'result_message_editMemList');
-                return false;
+                message += (failItemMissing ? 'Error: ' : 'Warning: ') + "Bundle item " + bundleContents[i] + " does not have any time series data";
+                if (!failItemMising) {
+                    message += ", removing it from the bundle list, check to see what should replace it.";
+                }
+                message += '<br>';
+            } else {
+                newBundleContents.push(bundleContents[i]);
             }
+
+            if (failItemMissing && message != '') {
+                show_message(message, 'error', 'result_message_editMemList');
+                return 0;
+            }
+
+            if (newBundleContents.length > 0)
+                this.#memListBundleContains.value = newBundleContents.join(',');
+            else
+                this.#memListBundleContains.value = '';
         }
-        let message = '';
+
         // now loop over each time series item and compute the price
         for (let index = 0; index < 10; index++) {
             if (document.getElementById('EMLTS' + index + '_to_delete').value == 1) {
@@ -1783,20 +1831,21 @@ class consetup {
         }
         if (message != '') {
             show_message(message, 'error', 'result_message_editMemList');
-            return false;
+            return 0;
         }
         if (numReprice > 0) {
             this.memListModalMarkDirty(true);
             show_message('Reprice of bundle items completed, ' + numReprice + ' item(s) repriced.', 'success', 'result_message_editMemList');
         }
-        return true;
+        return 1;
     }
 
     // save the modal data back to the table and close the modal
     editMemListSave() {
+        clear_message('result_message_editMemList');
+        let bundle = false
         if (this.#memListBundleContains) {
             // check if bundle is Yes
-            let bundle = false
             if (this.#bundlesEnabled)
                 bundle = document.getElementById('editMemListBundle').value == 'Y';
             if (bundle) {
@@ -1810,8 +1859,11 @@ class consetup {
         }
 
         // write the data back to the this.#editData array
-        if (!this.saveTimeSeries())
+        let ret = this.saveTimeSeries(true);
+        if (ret == 0 || (bundle && ret == 2)) {
+            this.#editDataCurrentMemId = this.#editDataCurrentRow.id;
             return;
+        }
 
         // now validate the remaining data, bundle has already been validated above
         let valid = true;
@@ -1855,6 +1907,7 @@ class consetup {
 
         if (!valid) {
             show_message('Error: Some fields are missing or incorrect<br>' + message, 'error',  'result_message_editMemList');
+            this.#editDataCurrentMemId = this.#editDataCurrentRow.id;
             return;
         }
 
@@ -2015,11 +2068,11 @@ function createNewSeries() {
     current.createNewSeries();
 }
 
-function recomputeBundlePrice() {
+function recomputeBundlePrice(failMode) {
     if (activeConSetup == 'next')
-        return next.recomputeBundlePrice();
+        return next.recomputeBundlePrice(failMode);
 
-    current.recomputeBundlePrice();
+    current.recomputeBundlePrice(failMode);
 }
 
 function enterPressedPrice(event) {

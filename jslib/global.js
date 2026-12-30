@@ -265,6 +265,14 @@ function toDBdate(datestr) {
     return newdate;
 }
 
+// check if a string is a valid date string
+function isValidDate(datestr) {
+    if (datestr == null || datestr == '')
+        return true;
+
+    jsDate = new Date(datestr);
+    return !isNaN(jsDate.getTime());
+}
 
 window.onerror = (message, source, lineno, colno, error) => {
     if (lineno == 0 && colno == 0) {
