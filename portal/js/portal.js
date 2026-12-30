@@ -1970,9 +1970,15 @@ class Portal {
             }
         }
 
-        document.getElementById(tabname + '-tab').style =
-            "border-width: 4px 4px; border-color: var(--bs-primary); border-radius: 20px 20px 0px 0px; border-bottom: 0px;";
-        document.getElementById(tabname + '-pane').classList.add("active", "show");
+        let el = document.getElementById(tabname + '-tab');
+        if (el)
+            el.style = "border-width: 4px 4px; border-color: var(--bs-primary); border-radius: 20px 20px 0px 0px; border-bottom: 0px;";
+        else {
+            console.log("portal.js: tab '" + tabname + "' not found");
+        }
+        el = document.getElementById(tabname + '-pane');
+        if (el)
+            el.classList.add("active", "show");
         hid = tabname;
     }
 }
