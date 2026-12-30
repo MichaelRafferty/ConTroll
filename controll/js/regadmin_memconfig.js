@@ -70,7 +70,7 @@ class memsetup {
             title: "Req Emer Contact", field: "emergencyContactReq",
             headerWordWrap: true, headerSort: true, headerFilter: true, headerFilterParams: {values: this.#enumNYS,},
             formatter: "lookup", formatterParams: this.#enumNYS,
-            editable: adminEditable, editor: "list", editorParams: {values: this.#enumNYS,}, width: 90, validator: "required"
+            editor: "list", editorParams: {values: this.#enumNYS,}, width: 90, validator: "required"
         },
         {
             title: "Verify Ann-ually", field: "verify",

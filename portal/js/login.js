@@ -39,6 +39,12 @@ class Login {
 
     constructor() {
         this.#matchTable = null;
+        // did we get here by someone hacking us with a cli get?
+        if (typeof bootstrap === 'undefined') {
+            window.location.replace("/improper.html");
+            return;
+        }
+
         let id;
         id = document.getElementById("editPersonModal");
         if (id) {
