@@ -143,6 +143,10 @@ function draw_login($config_vars, $result_message = '', $result_color = '', $why
             document.getElementById('i_d_' + id).hidden = ((!checked) || prompt.trim() == '');
             document.getElementById('i_i_' + id).hidden = interest.readOnly;
         }
+        function countryChange() {
+            // no-op in create new user
+            return;
+        }
     </script>
 </html>
 <?php
