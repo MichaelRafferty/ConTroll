@@ -19,6 +19,9 @@ var currencyMultiplier = 100;
 
 // initial setup
 window.onload = function () {
+    if (typeof config === 'undefined') // check if we are not called in a proper environment
+        return;
+
     currentCurrency = config.ccCurrency;
     currencyMultiplier = config.currencyMultiplier;
     currencyFmt = new Intl.NumberFormat(config.locale, {
