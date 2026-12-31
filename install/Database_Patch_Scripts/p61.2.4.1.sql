@@ -24,11 +24,18 @@ UPDATE memListDates SET nickName = null where nickName = '';
 
 -- add constraints on conid
 ALTER TABLE dateRanges ADD CONSTRAINT FOREIGN KEY dr_conlist(conid) REFERENCES conlist(id) ON UPDATE CASCADE;
-ALTER TABLE memListDates ADD CONSTRAINT FOREIGN KEY mld_md(conid) REFERENCES memList(conid) ON UPDATE CASCADE;
 
 -- add constraint on nickname using both nickname and conid
+ALTER TABLE dateRanges ADD UNIQUE INDEX dr_conidName(conid, nickName);
+
+-- clear invalid nicknames
+UPDATE memListDates m
+    LEFT OUTER JOIN dateRanges d ON d.conid = m.conid and d.nickName = m.nickName
+SET m.nickName = null
+WHERE d.nickName is null;
+
+-- add update constraint for nickName
 ALTER TABLE memListDates ADD CONSTRAINT FOREIGN KEY mld_dateRange(conid, nickName)
     REFERENCES dateRanges(conid, nickName) ON UPDATE CASCADE;
 
 INSERT INTO patchLog(id, name) VALUES(61, 'Release 2.4.1');
-
