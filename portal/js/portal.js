@@ -1884,7 +1884,13 @@ class Portal {
     setFocus(area) {
         switch (area) {
             case 'paymentDiv':
-                $(window).scrollTop($('#paymentSectionDiv').offset().top);
+                let element = document.getElementById('paymentSectionDiv');
+                if (element) {
+                    element.scrollInToView({
+                        behavior: "instant",
+                        block: "start",
+                    });
+                }
                 break;
         }
     }
