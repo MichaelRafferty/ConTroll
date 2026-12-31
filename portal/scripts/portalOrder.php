@@ -406,15 +406,24 @@ EOS;
                     }
                     $totalTax = round($totalTax, 2);
                 } else {
-                    $totalTax = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
+                    if (array_key_exists('tax', $item))
+                        $totalTax = round($item['tax']['total_tax_amount'] / $currencyMultiplier, 2);
+                    else
+                        $totalTax = 0;
                     $netPrice = round($item['base_price_money']['amount'] / $currencyMultiplier, 2);
                 }
             } else if ($ccType == 'stripe') {
-                $totalTax  = round($item['tax']['total_tax_amount']/ $currencyMultiplier, 2);
+                if (array_key_exists('tax', $item))
+                    $totalTax  = round($item['tax']['total_tax_amount']/ $currencyMultiplier, 2);
+                else
+                    $totalTax = 0;
                 $netPrice = round($item['unit_cost'] / $currencyMultiplier, 2);
             } else {
                // ccType = test
-                $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
+                if (array_key_exists('taxAmounts', $item))
+                    $totalTax = round($item['taxAmounts']['totalTax'] / $currencyMultiplier, 2);
+                else
+                    $totalTax = 0;
                 $netPrice = round($item['basePriceMoney'] / $currencyMultiplier, 2);
 
             }

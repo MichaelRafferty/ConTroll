@@ -121,23 +121,13 @@ UPDATE dateRanges
 SET nickName = ?,startdate = ?,enddate = ?, sortorder = ?
 WHERE id = ?
 EOS;
-
-        $updMDSQL = <<<EOS
-UPDATE memListDates mld
-JOIN memList m ON mld.memid = m.id
-SET mld.startdate = ?, mld.enddate = ?
-WHERE m.conid = ? and mld.nickName = ?;
-EOS;
-
         $updtypes = 'sssii';
 
         foreach ($data as $row) {
             if (!array_key_exists('nickName', $row))
-                $row['nickName'] = null;
+                $row['nickName'] = '';
             else if ($row['nickName'] != null) {
                 $row['nickName'] = trim($row['nickName']);
-                if ($row['nickName'] == '')
-                    $row['nickName'] = null;
             }
 
             if (!array_key_exists('startdate', $row))
@@ -150,7 +140,6 @@ EOS;
             else if ($row['enddate'] == null)
                 $row['enddate'] = $conendPlus1;
 
-
             if (!is_numeric($row['id']) || $row['id'] < 0) {
                 $paramarray = array ($row['conid'], $row['nickName'], $row['startdate'], $row['enddate'], $row['sortorder']);
                 //labeled_error_log("regadmin_updateConData/add row: /$addSQL/, types '$addtypes-values", $paramarray);
@@ -162,8 +151,6 @@ EOS;
                 //labeled_error_log("regadmin_updateCondata?update row: /$updSQL/, types = '$updtypes', values paramarray:", $paramarray);
                 $updated += dbSafeCmd($updSQL, $updtypes, $paramarray);
             }
-            // update matching date ranges in the memListDates items
-            $mldUpdated = dbSafeCmd($updMDSQL, 'ssis', array($row['startdate'], $row['enddate'], $row['conid'], $row['nickName']));
         }
         $response['success'] = "date ranges updated: $inserted added, $updated changed, $deleted removed.";
         //error_log($response['success']);
@@ -294,12 +281,13 @@ EOS;
         $response['success'] = "memList updated: $inserted added, $updated changed, $deleted removed.";
 
         if (array_key_exists('memListDates', $_POST)) {
+            $message = '';
             // process updates to memListDatss items
             $insMLD = <<<EOS
-INSERT INTO memListDates(memId, glNum, price, startdate, enddate, nickName)
-VALUES(?, ?, ?, ?, ?, ?);
+INSERT INTO memListDates(conid, memId, glNum, price, startdate, enddate, nickName)
+VALUES(?, ?, ?, ?, ?, ?, ?);
 EOS;
-            $insDT = 'isdsss';
+            $insDT = 'iisdsss';
             $updMLD = <<<EOS
 UPDATE memListDates SET glNum=?, price=?, startdate=?, enddate=?, nickName=?
 WHERE memId=? AND id=?;
@@ -333,27 +321,53 @@ EOS;
                     if (array_key_exists('to_delete', $row) && $row['to_delete'] == '1') {
                         $paramarray = array($memId, $row['id']);
                         $deletedMLD += dbSafeCmd($delMLD, $delDT, $paramarray);
-                    } else if (!array_key_exists('id', $row) || $row['id'] == '' || $row['id'] == 'new' || $row['id'] < 0) {
-                        if ($memId < 0)
-                            $memId = $memidMap[$memId];
-                        $glNum = $row['glNum'];
-                        if ($glNum == '')
-                            $glNum = null;
-
-                        $paramarray = array($memId, $glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName']);
-                        $inskey = dbSafeInsert($insMLD, $insDT, $paramarray);
-                        if ($inskey)
-                            $inserted++;
                     } else {
-                        $glNum = $row['glNum'];
-                        if ($glNum == '')
-                            $glNum = null;
-                        $paramarray = array($glNum, $row['price'], $row['startdate'], $row['enddate'], $row['nickName'], $memId, $row['id']);
-                        $updated += dbSafeCmd($updMLD, $updDT, $paramarray);
+                        // validate the dates
+                        $valid = true;
+                        $startDate = $row['startdate'];
+                        $endDate = $row['enddate'];
+                        if (!isValidDBDate($startDate)) {
+                            $valid = false;
+                            $message .= "Invalid start date of '$startDate' for id $memId<br/>";
+                        }
+
+                        if (!isValidDBDate($endDate)) {
+                            $valid = false;
+                            $message .= "Invalid end date of '$endDate' for id $memId<br/>";
+                        }
+                        if (!$valid) {
+                            continue;
+                        }
+                        $nickName = $row['nickName'];
+                        if ($nickName != null && trim($nickName) == '')
+                            $nickName = null;
+                        if (!array_key_exists('id', $row) || $row['id'] == '' || $row['id'] == 'new' || $row['id'] < 0) {
+                            if ($memId < 0)
+                                $memId = $memidMap[$memId];
+                            $glNum = $row['glNum'];
+                            if ($glNum == '')
+                                $glNum = null;
+
+                            $paramarray = array($conid, $memId, $glNum, $row['price'], $row['startdate'], $row['enddate'], $nickName);
+                            $inskey = dbSafeInsert($insMLD, $insDT, $paramarray);
+                            if ($inskey)
+                                $inserted++;
+                        } else {
+                            $glNum = $row['glNum'];
+                            if ($glNum == '')
+                                $glNum = null;
+                            $paramarray = array($glNum, $row['price'], $row['startdate'], $row['enddate'], $nickName, $memId, $row['id']);
+                            $updated += dbSafeCmd($updMLD, $updDT, $paramarray);
+                        }
                     }
                 }
             }
-            $response['success'] .= "<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+            if ($message != '') {
+                $response['error'] = "$message<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+
+            } else {
+                $response['success'] .= "$message<br/>memListDates updated (Price Breaks): inserted: $inserted, updated: $updated, deleted: $deletedMLD";
+            }
         }
         break;
 

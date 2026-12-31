@@ -83,6 +83,7 @@ WITH priceGroups AS (
     SELECT memId, startdate, CONCAT(price, ': ', DATE_FORMAT(startdate, '%Y-%m-%d'), '~', DATE_FORMAT(enddate, '%Y-%m-%d'),
      ' / ', id) AS period
     FROM memListDates
+    ORDER BY startdate, enddate, price, id
 ), mems AS (  
 SELECT m.id, m.id AS memlistkey,
     m.conid,
@@ -136,7 +137,7 @@ JOIN memListDates mld ON (mld.memId = m.id)
 LEFT OUTER JOIN reg r ON (r.memId = mld.memId AND r.mldId = mld.id)
 WHERE ((m.conid = ? and m.memCategory != 'yearahead') OR (m.conid = ? AND m.memCategory in ('rollover', 'yearahead')))
 GROUP BY mld.id, mld.memId, mld.glNum, mld.price, mld.startdate, mld.enddate, mld.nickName
-ORDER BY mld.memId, mld.startdate, mld.enddate
+ORDER BY mld.memId, mld.startdate, mld.enddate, mld.price, mld.id
 EOS;
     $result = dbSafeQuery($memSQL, 'ii', array($id, $id+1));
     $memlist = array();

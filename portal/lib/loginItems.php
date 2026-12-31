@@ -130,6 +130,30 @@ function draw_login($config_vars, $result_message = '', $result_color = '', $why
         var config = <?php echo json_encode($config_vars); ?>;
         var policies = <?php echo json_encode($policies); ?>;
         var interests = <?php echo json_encode($interests); ?>;
+        // check for need to open the notes section
+        function updateInterestSelect(id) {
+            let interest = null;
+            for (let row in interests) {
+                interest = interests[row];
+                if (interest.interest == id)
+                    break;
+            }
+            let checked = document.getElementById('i_' + id).checked;
+            let prompt = document.getElementById('i_p_' + id).innerHTML;
+            document.getElementById('i_d_' + id).hidden = ((!checked) || prompt.trim() == '');
+            document.getElementById('i_i_' + id).hidden = interest.readOnly;
+        }
+        function countryChange() {
+            profile.countryChange();
+        }
+        function ageChanged(id) {
+            profile.ageChanged(id);
+        }
+
+        function updateECFromAge(age) {
+            profile.updateECFromAge(age);
+        }
+
     </script>
 </html>
 <?php
@@ -232,6 +256,13 @@ function chooseAccountFromEmail($email, $id, $linkid, $passedMatch, $validationT
         $policies = getPolicies();
         $interests = getInterests();
         [$ageList, $ageListIdx] = getAgeList($config_vars['conid']);
+        // using profile requires ageList and ageListIdx
+?>
+        <script type='text/javascript'>
+        var ageList = <?php echo json_encode($ageList); ?>;
+        var ageListIdx = <?php echo json_encode($ageListIdx); ?>;
+        </script>
+<?php
         draw_addMembershipsConfirmModal();
         draw_editPersonModal('login', $policies, $ageListIdx, $config_vars['conStartDate'], $countryOptions, $interests);
         // ask to create new account

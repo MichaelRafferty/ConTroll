@@ -370,8 +370,8 @@ EOS;
             if (str_starts_with($contents, $prefixStr))
                 $show = false;
 
-            if ($contents != null && $contents != '') {
-                if ($customTextFilter == 'nodefault' || $customTextFilter == 'production') {
+            if ($contents != null && trim($contents) != '') {
+                if ($customTextFilter == '' || $customTextFilter == 'nodefault' || $customTextFilter == 'production') {
                    if (!$show)
                         return '';
                 }
@@ -663,4 +663,13 @@ function loadCountryConvert() {
     }
     fclose($fh);
     return $ISO3;
+}
+
+// isValidDate(datestr): is a string a valid date
+function isValidDBDate($datestr) {
+    if ($datestr === null || trim($datestr) == '')
+        return false;
+
+   $ts = date_create($datestr);
+   return $ts !== false;
 }

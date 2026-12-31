@@ -39,6 +39,12 @@ class Login {
 
     constructor() {
         this.#matchTable = null;
+        // did we get here by someone hacking us with a cli get?
+        if (typeof bootstrap === 'undefined') {
+            window.location.replace("/improper.html");
+            return;
+        }
+
         let id;
         id = document.getElementById("editPersonModal");
         if (id) {
@@ -230,8 +236,8 @@ class Login {
                 } else {
                     if (config.debug & 1)
                         console.log(data);
-                    show_message("Link sent to " + token_email + ", check your email and click on the link to login.");
                     login.clearTokenEmail();
+                    show_message("Link sent to " + token_email + ", check your email and click on the link to login.");
                 }
             },
             error: function (jqXHR, textStatus, errorThrown) {

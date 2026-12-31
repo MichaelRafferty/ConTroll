@@ -51,7 +51,7 @@ function draw_editPersonModal($source, $policies, $ageList, $ageByDate, $country
                         </div>
                     </div>
 <?php
-        drawVerifyInterestsBlock($interests, false);
+        drawVerifyInterestsBlock($interests, '');
     } else {
         echo "</form>\n";
     }

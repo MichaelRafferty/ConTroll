@@ -1979,9 +1979,9 @@ function idStatus(cell, formatterParams, onRendered) {
     let row = cell.getRow();
     let element = row.getElement();
     if (banned == 'Y') {
-        element.style.backgroundColor = '#FFC0C0'
+        element.style.backgroundColor = '#FFDBBB'
     } else if (deceased == 'Y') {
-        element.style.backgroundColor = '#FCFCC0';
+        element.style.backgroundColor = '#FFC0C0';
     } else {
         element.style.backgroundColor = '';
     }

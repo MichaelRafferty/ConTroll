@@ -276,7 +276,8 @@ class Portal {
             }
         }
 
-        if (hid)
+        // hid is which tab and it's optional, if not defined, do nothing
+        if (typeof hid !== 'undefined' && hid)
             this.settab(hid);
 
         if (config.hasOwnProperty('scroll')) {
@@ -1358,14 +1359,14 @@ class Portal {
     }
 
     // make payment
-    makePayment(plan = null, paymentOnPlan = false) {
+    makePayment(plan = null) {
         let html = '';
         let done = false;
         if (plan == null && this.#paymentPlan != null) {
             this.#paymentPlan = null;
             this.makeOrder(null);
             return;
-        } else if (paymentOnPlan) {
+        } else if (this.#planPayment > 0) {
             html = `
         <div class="row mt-4 mb-4">
             <div class="col-sm-auto"><b>You are making a payment on ` + this.#planName +
@@ -1414,7 +1415,6 @@ class Portal {
                         }
                     }
                 }
-
 
                 html += `
     <div class="row mt-1 mb-3">
@@ -1970,9 +1970,15 @@ class Portal {
             }
         }
 
-        document.getElementById(tabname + '-tab').style =
-            "border-width: 4px 4px; border-color: var(--bs-primary); border-radius: 20px 20px 0px 0px; border-bottom: 0px;";
-        document.getElementById(tabname + '-pane').classList.add("active", "show");
+        let el = document.getElementById(tabname + '-tab');
+        if (el)
+            el.style = "border-width: 4px 4px; border-color: var(--bs-primary); border-radius: 20px 20px 0px 0px; border-bottom: 0px;";
+        else {
+            console.log("portal.js: tab '" + tabname + "' not found");
+        }
+        el = document.getElementById(tabname + '-pane');
+        if (el)
+            el.classList.add("active", "show");
         hid = tabname;
     }
 }

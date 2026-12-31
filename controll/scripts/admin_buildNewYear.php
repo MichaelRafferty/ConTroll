@@ -390,19 +390,20 @@ FROM memListDates
 WHERE memId = ?;
 EOS;
     $insMLD = <<<EOS
-INSERT INTO memListDates(memId, glNum, price, startdate, enddate, nickName)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO memListDates(conid, memId, glNum, price, startdate, enddate, nickName)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 EOS;
 
     $numRows = 0;
     // the map has the old to new memId's we need to copy over
     foreach ($memIdMap AS $oldMemId => $newMemId) {
-        // get the memListdates for this memId and make new ones
+        // get the memListDates for this memId and make new ones
         $getMLD = dbSafeQuery($mldQ, 'i', array($oldMemId));
         while ($row = $getMLD->fetch_assoc()) {
             $newStartDate = startEndDateToNextYear($row['startdate']);
             $newEndDate = startEndDateToNextYear($row['enddate']);
-            $numRows += dbSafeCmd($insMLD, 'isdsss', array($newMemId, $row['glNum'], $row['price'], $newStartDate, $newEndDate, $row['nickName']));
+            $numRows += dbSafeCmd($insMLD, 'iisdsss',
+                array($conid, $newMemId, $row['glNum'], $row['price'], $newStartDate, $newEndDate, $row['nickName']));
         }
         $getMLD->free();
     }
