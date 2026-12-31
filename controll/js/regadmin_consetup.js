@@ -1667,6 +1667,13 @@ class consetup {
 
     // save the time series data back to the edit data array
     saveTimeSeries(failMissing = false) {
+        // builds the time series in the underlying table entries (the memList and memListDates and the underlying tabulator rowes
+        // returns: underlying status from recomputeBundlePrice, but zero is an immediate exit without saving the time series.
+        //  0: The time series data is not found for some element of the bundle
+        //  1: success
+        //  2: no bundle contents found
+        // failMissing is passed into recomputeBundlePrice to determine if the lack of a time series entry is an error
+
         let bundle =  false;
         let ret = 1;
         if (this.#bundlesEnabled)
@@ -1747,6 +1754,15 @@ class consetup {
 
     // compute price for each item in the time series for this bundle
     recomputeBundlePrice(failItemMissing = true) {
+        // updates the prices in the bottom block of the time sequence modal for editing a memList (the memListDates editing)
+        // returns the following statuses
+        //  0 - one of the items in the bundle does not have a time series entry
+        //      (the memId does not have a valid time sequence entry that is valid for the entire period of the bundle's time sequence
+        // Note: if failItemMissing is true it returns 0, else it builds a status message, but continues to reprice what it can
+        //      If false, it sets up an error message and returns 0
+        //  1 - success
+        //  2 - There are no items in the bundle to reprice.  (The contains string is empty)
+
         let numReprice = 0;
         clear_message('result_message_editMemList');
         // get the memIds in the bundle
