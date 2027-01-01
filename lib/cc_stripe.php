@@ -627,11 +627,10 @@ EOS;
 
                 $itemNumber++;
                 $amount = $badge['price'];
+                $badgeTaxable = 'nontaxMem';
                 if ($hasTax) {
                     if (array_key_exists('taxable', $badge) && $badge['taxable'] == 'Y') {
                         $badgeTaxable = 'taxableMem';
-                    } else {
-                        $badgeTaxable = 'nontaxMem';
                     }
                     if ($doInclusive)
                         $netAmount = taxInclusiveAdjust($badgeTaxable, $amount);
