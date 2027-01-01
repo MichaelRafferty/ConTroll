@@ -554,7 +554,7 @@ EOS;
 
     $clrNewperson = <<<EOS
 UPDATE newperson
-SET transid = NULL
+SET transid = NULL, managedBy = NULL, managedByNew = NULL
 WHERE id = ?;
 EOS;
 
