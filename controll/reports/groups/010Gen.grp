@@ -38,3 +38,4 @@
     template=reg_churn.rpt
     auth=reg_admin
     type=rpt
+    P001="prompt/~/conid/~/Start Year: /~/Conid (number only)/~/#con.id#"
